@@ -25,7 +25,7 @@ A comprehensive terminal user interface for Termux with plugin system, built wit
  </picture>
 </a>
 
-## ✨ New Features (v2.0)
+## New Features (v2.0)
 
 - **Plugin Architecture** - Modular system for tools, apps, and system commands
 - **Theme Customizer** (Ctrl+T) - 8 built-in themes + custom colors
@@ -38,15 +38,15 @@ A comprehensive terminal user interface for Termux with plugin system, built wit
 - **Package Manager UI** - Visual pkg frontend
 - **Global Hotkeys** - Ctrl+T, Ctrl+R, Ctrl+Q, F1
 
-## 📋 Tabs Overview
+## Tabs Overview
 
-### 🏠 Home
+### Home
 - Live clock, battery, memory, weather
 - Recent commands from history
 - Package update/install controls
 - Shell command input with output log
 
-### 📦 Tools (39 tools)
+### Tools (39 tools)
 Organized by category:
 - **Reverse Engineering**: apktool, jadx
 - **Exploitation**: metasploit, sqlmap, burpsuite
@@ -58,33 +58,33 @@ Organized by category:
 - **Networking**: openssh, tor
 - **Package Manager**: termux-app-store
 
-### ⚙ System (23 commands)
+### System (23 commands)
 - Battery, WiFi, Location, Telephony, Camera, Sensors
 - Public IP, Storage, Uptime, Processes, Connections
 - Speedtest, Notifications, SMS
 - **New**: CPU, GPU, Network I/O, Disk I/O, Thermal, Memory Details, Kernel, Docker, Kubernetes
 
-### 🚀 Apps (14 apps)
+### Apps (14 apps)
 - **File Browser** - Full file management
 - **Music Player** - Playback, playlists, shuffle/repeat
 - **Dialer** - Contacts, call logs, dialer
 - **YTmp3** - YouTube audio downloader
 - **GitHub Explorer** - Repository finder
 - **Browser** - Text-based web browser
-- **Process Manager** ⭐ - Process list, kill, details
-- **Network Scanner** ⭐ - Ping/port/SYN scanning
-- **Log Viewer** ⭐ - System log browser with filters
-- **Config Editor** ⭐ - Syntax-highlighted config editing
-- **System Dashboard** ⭐ - Real-time metrics dashboard
-- **Package Manager** ⭐ - Visual package manager
-- **Theme Customizer** ⭐ - Theme editor with live preview
-- **Shortcuts** ⭐ - Keyboard reference
+- **Process Manager** - Process list, kill, details
+- **Network Scanner** - Ping/port/SYN scanning
+- **Log Viewer** - System log browser with filters
+- **Config Editor** - Syntax-highlighted config editing
+- **System Dashboard** - Real-time metrics dashboard
+- **Package Manager** - Visual package manager
+- **Theme Customizer** - Theme editor with live preview
+- **Shortcuts** - Keyboard reference
 
-### 🔌 Plugins
+### Plugins
 - Enable/disable tools, apps, and system commands
 - View plugin status and metadata
 
-## ⌨️ Keyboard Shortcuts
+## Keyboard Shortcuts
 
 | Key | Action |
 |-----|--------|
@@ -106,7 +106,7 @@ Organized by category:
 - **Package Manager**: `I`=Install, `R`=Remove (press twice to confirm), `U`=Update, `S`=Search
 - **Music Player**: tap the play / previous / next buttons (it has no key bindings)
 
-## 🎨 Themes
+## Themes
 
 8 built-in themes:
 - **Jarvis** (Default) - Cyan/Green on dark
@@ -120,7 +120,7 @@ Organized by category:
 
 Customize colors in Theme Customizer (Ctrl+T) with live preview!
 
-## 📦 Installation
+## Installation
 
 ```bash
 git clone https://github.com/your-repo/Termux-TUI.git
@@ -137,7 +137,7 @@ python main.py
 python Termux-TUI
 ```
 
-## 🔧 Requirements
+## Requirements
 
 - Termux (latest)
 - termux-api (for system commands)
@@ -151,7 +151,7 @@ python Termux-TUI
   - pyyaml ≥ 6.0.1
   - tomli ≥ 2.0.1
 
-## 🏗️ Architecture
+## Architecture
 
 ```
 Termux-TUI/
@@ -178,7 +178,7 @@ Termux-TUI/
 └── requirements.txt
 ```
 
-## 🔌 Plugin Development
+## Plugin Development
 
 ### Creating a Tool Plugin
 ```python
@@ -246,7 +246,7 @@ def register_plugin() -> SystemCommandPlugin:
 PLUGIN = register_plugin()
 ```
 
-## 📝 Configuration
+## Configuration
 
 Config file: `~/.termux_tui_config.json`
 ```json
@@ -269,25 +269,25 @@ Config file: `~/.termux_tui_config.json`
 
 Plugin config: `~/.termux_tui_plugins.json` (auto-generated)
 
-## 🛡️ Security Notes
+## Security Notes
 
 - Some tools install security/pentesting utilities
 - Use only on systems you own or have permission to test
 - Termux API features require Termux:API app and Android permissions
 - Root not required for most features
 
-## 📄 License
+## License
 
-MIT License. See [LICENSE.md](LICENSE.md).
+MIT License. Do anything. Just don't be evil. See [LICENSE.md](LICENSE.md).
 
-## 🤝 Contributing
+## Contributing
 
 1. Fork the repository
 2. Create a plugin in the appropriate `plugins/` subdirectory
 3. Test thoroughly
 4. Submit a pull request
 
-## 🙏 Credits
+## Credits
 
 - Built with [Textual](https://textual.textualize.io/)
 - Inspired by Termux and the Termux community
