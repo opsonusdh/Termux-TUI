@@ -15,6 +15,16 @@ TERMUX DASHBOARD v2.0
 
 A comprehensive terminal user interface for Termux with plugin system, built with Textual. Features live system monitoring, package management, 39 installable tools, 24 system commands, and 14 applications.
 
+## Star History
+
+<a href="https://www.star-history.com/?repos=opsonusdh%2Ftermux-tui&type=timeline&legend=bottom-right">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=opsonusdh/termux-tui&type=date&theme=dark&legend=bottom-right" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=opsonusdh/termux-tui&type=date&legend=bottom-right" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=opsonusdh/termux-tui&type=date&legend=bottom-right" />
+ </picture>
+</a>
+
 ## ✨ New Features (v2.0)
 
 - **Plugin Architecture** - Modular system for tools, apps, and system commands
