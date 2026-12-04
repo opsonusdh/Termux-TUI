@@ -244,13 +244,19 @@ TOOLS=[ {
 ] 
 
 CAT_STYLE= {
+	# Plugin categories (plugins/tools/*.py) use the long names; the short ones are kept
+	# for the legacy TOOLS list. Without the long names these tags fell back to plain white.
+	"Reverse Engineering": "bold magenta",
 	"Reverse Eng": "bold magenta",
 	"Exploitation": "bold red",
+	"Reconnaissance": "bold cyan",
 	"Recon": "bold cyan",
 	"Cracking": "bold yellow",
 	"Utilities": "bold green",
+	"Development": "bold bright_blue",
 	"Dev": "bold bright_blue",
-	"Wireless": "bold orange",
+	# "orange" is not a Rich colour name; dark_orange is.
+	"Wireless": "bold dark_orange",
 	"Networking": "bold bright_cyan",
 	"Package Manager": "bold green",
 }
@@ -339,7 +345,7 @@ CONFIG_PATH = os.path.expanduser("~/.termux_tui_config.json")
 CSS_SPLASH_SCREEN="""
  SplashScreen {
 	align: center middle;
-	background: #0a0a0f;
+	background: $background;
 }
 
 #splash-art {
@@ -357,7 +363,7 @@ CSS_SPLASH_SCREEN="""
 
 CSS_MAIN="""
  Screen {
-	background: #0a0a0f;
+	background: $background;
 }
 
 /*  HOME  */
@@ -369,7 +375,7 @@ CSS_MAIN="""
 	width: 1fr;
 	border: double cyan;
 	align: center middle;
-	background: #050510;
+	background: $panel;
 }
 
 #sys-info-box.alert {
@@ -386,7 +392,7 @@ CSS_MAIN="""
 	border: double #00ff41;
 	padding: 1;
 	height: 100%;
-	background: #050510;
+	background: $panel;
 	color: #00ff41;
 }
 
@@ -394,12 +400,12 @@ CSS_MAIN="""
 	height: 7;
 	border: tall #1a1a2e;
 	padding: 1;
-	background: #050510;
+	background: $panel;
 }
 
 .recent-btn {
 	margin: 0 1;
-	background: #0d0d1a;
+	background: $panel;
 	color: #00ffff;
 	border: tall #00ffff;
 }
@@ -415,7 +421,7 @@ CSS_MAIN="""
 
 #update-btn {
 	width: 1fr;
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 }
@@ -427,7 +433,7 @@ CSS_MAIN="""
 
 #install-btn {
 	width: 1fr;
-	background: #00001a;
+	background: $panel;
 	color: #00ffff;
 	border: tall #00ffff;
 }
@@ -443,14 +449,14 @@ CSS_MAIN="""
 
 #cmd-input {
 	margin-top: 1;
-	background: #050510;
+	background: $panel;
 	color: #00ff41;
-	border: tall #333355;
+	border: tall $primary-darken-3;
 }
 
 #log-view {
-	border: double #1a1a3e;
-	background: #020208;
+	border: double $primary-darken-3;
+	background: $panel;
 	color: #00ff41;
 	height: 1fr;
 }
@@ -458,20 +464,20 @@ CSS_MAIN="""
 /*  PACKAGES  */
 #pkg-scroll {
 	height: 1fr;
-	background: #050510;
+	background: $panel;
 }
 
 .tool-card {
 	height: 7;
-	border: solid #1a1a3e;
+	border: solid $primary-darken-3;
 	margin: 0 0 1 0;
 	padding: 0 1;
-	background: #050510;
+	background: $panel;
 }
 
 .tool-card:hover {
 	border: solid #00ffff;
-	background: #080818;
+	background: $boost;
 }
 
 .tool-info {
@@ -483,12 +489,12 @@ CSS_MAIN="""
 }
 
 .tool-desc {
-	color: #444466;
+	color: $text-muted;
 }
 
 .install-btn {
 	width: 14;
-	background: #001a00;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 	margin: 1 0;
@@ -501,8 +507,8 @@ CSS_MAIN="""
 
 #pkg-log {
 	height: 14;
-	border: double #1a1a3e;
-	background: #020208;
+	border: double $primary-darken-3;
+	background: $panel;
 }
 
 /*  SYSTEM  */
@@ -517,9 +523,9 @@ CSS_MAIN="""
 .sys-btn {
 	width: 1fr;
 	margin: 0 1 1 0;
-	background: #0d0d1a;
+	background: $panel;
 	color: #00ffff;
-	border: tall #1a1a3e;
+	border: tall $primary-darken-3;
 }
 
 .sys-btn:hover {
@@ -529,24 +535,30 @@ CSS_MAIN="""
 
 #sys-log {
 	height: 1fr;
-	border: double #1a1a3e;
-	background: #020208;
+	border: double $primary-darken-3;
+	background: $panel;
 }
 
 
 /*  GLOBAL  */
+/* Textual 8 gives buttons a 16-cell minimum. The app's explicit narrow and
+   fractional widths are intentional; without this reset they overflow phones. */
+Button {
+	min-width: 0;
+}
+
 Header {
-	background: #000020;
+	background: $panel;
 	color: #00ffff;
 }
 
 Footer {
-	background: #000020;
-	color: #333355;
+	background: $panel;
+	color: $text-muted;
 }
 
 TabbedContent {
-	background: #0a0a0f;
+	background: $background;
 }
 
 Tab {
@@ -555,22 +567,24 @@ Tab {
 
 Tab.-active {
 	color: #00ffff;
-	background: #000020;
+	background: $panel;
 }
 
 /* APPS */
 #apps-grid {
-	grid-size: 3;
+	grid-size: 2;
+	grid-columns: 1fr 1fr;
 	grid-gutter: 1 2;
 	padding: 2;
 }
 
 .apps {
-	width: 20;
+	width: 100%;
+	min-width: 0;
 }
 
 #app-music {
-	background: #330033;
+	background: $panel;
 	color: #ff66cc;
 	border: tall #ff66cc;
 }
@@ -581,7 +595,7 @@ Tab.-active {
 }
 
 #app-files {
-	background: #332600;
+	background: $panel;
 	color: #ffd700;
 	border: tall #ffd700;
 }
@@ -592,7 +606,7 @@ Tab.-active {
 }
 
 #app-dialer {
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 }
@@ -603,7 +617,7 @@ Tab.-active {
 }
 
 #app-ytmp3 {
-	background: #320000;
+	background: $panel;
 	color: #ff0000;
 	border: tall #ff0000;
 }
@@ -614,7 +628,7 @@ Tab.-active {
 }
 
 #app-github {
-    background: #1a1a1a;
+    background: $panel;
 	color: #e0e0e0;
 	border: tall #e0e0e0;
 }
@@ -623,24 +637,155 @@ Tab.-active {
 	background: #e0e0e0;
 	color: #000000;
 }
-#app-orion       { 
-    background: #000a1a; 
-    color: #00ffff; 
-    border: tall #00ffff; 
+#app-browser {
+    background: $panel;
+    color: #5b8dd9;
+    border: tall #5b8dd9;
 }
-#app-orion:hover { 
-    background: #00ffff; 
-    color: #000000; 
+#app-browser:hover {
+    background: #5b8dd9;
+    color: #000000;
+}
+#app-orion {
+    background: #000a1a;
+    color: #00ffff;
+    border: tall #00ffff;
+}
+#app-orion:hover {
+    background: #00ffff;
+    color: #000000;
+}
+
+#plugin-app-pkgmanager {
+	background: $panel;
+	color: #ff9500;
+	border: tall #ff9500;
+}
+#plugin-app-pkgmanager:hover {
+	background: #ff9500;
+	color: #000000;
+}
+
+#plugin-app-procman {
+	background: $panel;
+	color: #a855f7;
+	border: tall #a855f7;
+}
+#plugin-app-procman:hover {
+	background: #a855f7;
+	color: #000000;
+}
+
+#plugin-app-sysdashboard {
+	background: $panel;
+	color: #14b8a6;
+	border: tall #14b8a6;
+}
+#plugin-app-sysdashboard:hover {
+	background: #14b8a6;
+	color: #000000;
+}
+
+#plugin-app-netscan {
+	background: $panel;
+	color: #6366f1;
+	border: tall #6366f1;
+}
+#plugin-app-netscan:hover {
+	background: #6366f1;
+	color: #000000;
+}
+
+#plugin-app-logviewer {
+	background: $panel;
+	color: #eab308;
+	border: tall #eab308;
+}
+#plugin-app-logviewer:hover {
+	background: #eab308;
+	color: #000000;
+}
+
+#plugin-app-configeditor {
+	background: $panel;
+	color: #84cc16;
+	border: tall #84cc16;
+}
+#plugin-app-configeditor:hover {
+	background: #84cc16;
+	color: #000000;
+}
+
+#plugin-app-themecustomizer {
+	background: $panel;
+	color: #f43f5e;
+	border: tall #f43f5e;
+}
+#plugin-app-themecustomizer:hover {
+	background: #f43f5e;
+	color: #000000;
+}
+
+#plugin-app-shortcuts {
+	background: $panel;
+	color: #a8a29e;
+	border: tall #78716c;
+}
+#plugin-app-shortcuts:hover {
+	background: #78716c;
+	color: #000000;
+}
+
+#plugin-app-commandpalette {
+	background: $panel;
+	color: #d946ef;
+	border: tall #d946ef;
+}
+#plugin-app-commandpalette:hover {
+	background: #d946ef;
+	color: #000000;
+}
+
+/* ── Shared top bar for plugin app screens (replaces Header()/Footer(),
+   which overflow and get cut off on narrow phone-width terminals).
+   Uses theme variables so it adapts to every registered theme
+   automatically -- no .theme-xxx overrides needed here. ── */
+.app-topbar {
+	height: 3;
+	dock: top;
+	background: $panel;
+	border-bottom: solid $primary;
+	padding: 0 1;
+}
+
+.app-back-btn {
+	width: auto;
+	min-width: 10;
+	background: $surface;
+	color: $text;
+	border: none;
+}
+
+.app-back-btn:hover {
+	background: $primary;
+	color: $text;
+}
+
+.app-topbar-title {
+	width: 1fr;
+	content-align: center middle;
+	text-style: bold;
+	color: $primary;
 }
 
 /* ── DARK theme ── */
 .theme-dark Screen {
-	background: #111116;
+	background: $panel;
 }
 
 .theme-dark #sys-info-box {
 	border: double #7c5cbf;
-	background: #18181f;
+	background: $panel;
 }
 
 .theme-dark #sys-info {
@@ -649,17 +794,17 @@ Tab.-active {
 
 .theme-dark #weather {
 	border: double #5b8dd9;
-	background: #18181f;
+	background: $panel;
 	color: #7ec8e3;
 }
 
 .theme-dark #recent {
-	border: tall #2a2a3a;
-	background: #18181f;
+	border: tall $primary-darken-3;
+	background: $panel;
 }
 
 .theme-dark .recent-btn {
-	background: #22223a;
+	background: $panel;
 	color: #c9b8f0;
 	border: tall #7c5cbf;
 }
@@ -670,7 +815,7 @@ Tab.-active {
 }
 
 .theme-dark #update-btn {
-	background: #1a2233;
+	background: $panel;
 	color: #7ec8e3;
 	border: tall #5b8dd9;
 }
@@ -681,7 +826,7 @@ Tab.-active {
 }
 
 .theme-dark #install-btn {
-	background: #22223a;
+	background: $panel;
 	color: #c9b8f0;
 	border: tall #7c5cbf;
 }
@@ -692,29 +837,29 @@ Tab.-active {
 }
 
 .theme-dark #cmd-input {
-	background: #18181f;
+	background: $panel;
 	color: #7ec8e3;
-	border: tall #2a2a3a;
+	border: tall $primary-darken-3;
 }
 
 .theme-dark #log-view {
-	border: double #2a2a3a;
-	background: #0e0e14;
+	border: double $primary-darken-3;
+	background: $panel;
 	color: #7ec8e3;
 }
 
 .theme-dark #pkg-scroll {
-	background: #18181f;
+	background: $panel;
 }
 
 .theme-dark .tool-card {
-	border: solid #2a2a3a;
-	background: #18181f;
+	border: solid $primary-darken-3;
+	background: $panel;
 }
 
 .theme-dark .tool-card:hover {
 	border: solid #7c5cbf;
-	background: #22223a;
+	background: $panel;
 }
 
 .theme-dark .tool-name {
@@ -726,7 +871,7 @@ Tab.-active {
 }
 
 .theme-dark .install-btn {
-	background: #1a2233;
+	background: $panel;
 	color: #7ec8e3;
 	border: tall #5b8dd9;
 }
@@ -737,14 +882,14 @@ Tab.-active {
 }
 
 .theme-dark #pkg-log {
-	border: double #2a2a3a;
-	background: #0e0e14;
+	border: double $primary-darken-3;
+	background: $panel;
 }
 
 .theme-dark .sys-btn {
-	background: #22223a;
+	background: $panel;
 	color: #c9b8f0;
-	border: tall #2a2a3a;
+	border: tall $primary-darken-3;
 }
 
 .theme-dark .sys-btn:hover {
@@ -753,22 +898,22 @@ Tab.-active {
 }
 
 .theme-dark #sys-log {
-	border: double #2a2a3a;
-	background: #0e0e14;
+	border: double $primary-darken-3;
+	background: $panel;
 }
 
 .theme-dark Header {
-	background: #1a1a24;
+	background: $panel;
 	color: #c9b8f0;
 }
 
 .theme-dark Footer {
-	background: #1a1a24;
+	background: $panel;
 	color: #444460;
 }
 
 .theme-dark TabbedContent {
-	background: #111116;
+	background: $panel;
 }
 
 .theme-dark Tab {
@@ -777,11 +922,11 @@ Tab.-active {
 
 .theme-dark Tab.-active {
 	color: #c9b8f0;
-	background: #1a1a24;
+	background: $panel;
 }
 
 .theme-dark #app-music {
-	background: #2a1a2e;
+	background: $panel;
 	color: #cc44aa;
 	border: tall #cc44aa;
 }
@@ -791,7 +936,7 @@ Tab.-active {
 }
 
 .theme-dark #app-files {
-	background: #2a2200;
+	background: $panel;
 	color: #ccaa00;
 	border: tall #ccaa00;
 }
@@ -801,7 +946,7 @@ Tab.-active {
 }
 
 .theme-dark #app-dialer {
-	background: #0d1a0d;
+	background: $panel;
 	color: #33aa55;
 	border: tall #33aa55;
 }
@@ -811,7 +956,7 @@ Tab.-active {
 }
 
 .theme-dark #app-ytmp3 {
-	background: #2a0d0d;
+	background: $panel;
 	color: #cc3333;
 	border: tall #cc3333;
 }
@@ -821,7 +966,7 @@ Tab.-active {
 }
 
 .theme-dark #app-github {
-	background: #22223a;
+	background: $panel;
 	color: #9090b0;
 	border: tall #9090b0;
 }
@@ -830,6 +975,15 @@ Tab.-active {
 	color: #000000;
 }
 
+.theme-dark #app-browser {
+	background: $panel;
+	color: #5b8dd9;
+	border: tall #5b8dd9;
+}
+.theme-dark #app-browser:hover {
+	background: #5b8dd9;
+	color: #000000;
+}
 .theme-dark #app-orion {
 	background: #0d0d2e;
 	color: #7ec8e3;
@@ -837,16 +991,6 @@ Tab.-active {
 }
 .theme-dark #app-orion:hover {
 	background: #7ec8e3;
-	color: #000000;
-}
-
-.theme-dark #app-browser {
-	background: #1a2233;
-	color: #5b8dd9;
-	border: tall #5b8dd9;
-}
-.theme-dark #app-browser:hover {
-	background: #5b8dd9;
 	color: #000000;
 }
 
@@ -1053,16 +1197,6 @@ Tab.-active {
 	color: #000000; 
 }
 
-.theme-light #app-orion {
-	background: #b3eeee;
-	color: #007777;
-	border: tall #007777;
-}
-.theme-light #app-orion:hover {
-	background: #007777;
-	color: #ffffff;
-}
-
 .theme-light #app-browser {
 	background: #b3d4f5;
 	color: #1a66cc;
@@ -1070,6 +1204,15 @@ Tab.-active {
 }
 .theme-light #app-browser:hover {
 	background: #1a66cc;
+	color: #ffffff;
+}
+.theme-light #app-orion {
+	background: #b3eeee;
+	color: #007777;
+	border: tall #007777;
+}
+.theme-light #app-orion:hover {
+	background: #007777;
 	color: #ffffff;
 }
 """

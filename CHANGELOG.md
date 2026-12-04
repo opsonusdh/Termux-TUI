@@ -4,7 +4,139 @@ All notable changes to Termux-TUI will be documented here.
 
 ---
 
-## [2.9.5] - Current
+## [3.1.1] - 2026-10-13 - Bug-fix round
+
+Found by static analysis, by actually loading the plugin system, and by executing the screens' logic against stand-ins for Textual (`tests/run_tests.py`, 42 experiments; the previous code passed none of them). Full list and an on-device test checklist: `FIXES_AND_EXPERIMENTS.md`.
+
+### Fixed
+- **Tool installs were killed after 30 s** (new default step timeout), which also left dpkg half-configured; default is now 30 min and child processes no longer inherit the TUI's stdin.
+- Clicking **INSTALL** / a system command started a worker from inside a worker thread (Textual cannot do that); both entry points are plain methods again. Same pattern removed from the Package Manager and YTmp3.
+- **Ctrl+R** crashed (`update_metrics`/`load_details` only exist on the System Dashboard); it now refreshes weather, battery and every plugin-built tab.
+- **Orion launcher** restored (module deleted, Apps-tab button and CSS dropped by the rewrite).
+- **Command palette**: DuplicateIds on the 2nd keystroke, Up/Down crash on empty results, Enter did nothing, launching an app popped the app it had just opened, "Refresh" crashed, palette opened from the Apps tab was empty.
+- **System Dashboard** crashed on open (`TabbedContent`/`TabPane` not imported); Network/Disks tabs always showed an error (`list.append` with 2 args); Export JSON exported `{}`.
+- **Plugin loader**: `plugins/system/docker.py` was never loaded (module name collided with `plugins/tools/docker.py`).
+- **Network Scanner**: `192.168.1.1-254` produced `192.168.1.1.254`; SYN scan duplicated rows; scan threads updated a closed screen; "auto" never worked when `ip route` is blocked (Android 11+).
+- **Package Manager**: wrong `pkg search` parsing (arch shown as description, bogus rows), nothing ever "Installed", Upgradable filter always empty, stale status after install/remove, UI touched from worker threads, no guard against parallel/accidental operations.
+- **Process Manager**: invisible selection, could SIGTERM the dashboard itself, Enter did nothing, no `ps --sort` fallback.
+- **Log Viewer**: regex filters starting with `.`/`/`/`~` were treated as file paths; log lines were parsed as markup; directories; Go-to-line.
+- **Config Editor**: unsupported highlight names (`sh`, `ini`, `text`...), auto-detect only worked for the first file, "Open any file", New File and Search were dead, Back discarded unsaved edits silently.
+- **Theme Customizer**: preview ignored typed colours, "Save" never applied custom colours (now a real Textual theme), presets duplicated (and differed from) `utils/themes.py`, config clobbered by a stale copy in `set_theme`, unsafe file writes.
+- Plugin on/off choices now persist; Tools/System/Apps tabs refresh when a plugin is toggled.
+- Home tab: recent-command buttons re-ran the 18-character truncated label; shell commands that read stdin hung the UI; weather/system info were lost while another screen was on top.
+- Thermal zones printed `42.50` for 42.050 °C; CPU info on ARM; Kubernetes with new kubectl; Helm install path.
+- Emoji reintroduced by the rewrite replaced by the project's Nerd Font glyphs; category colours for the long category names; stale shortcut documentation (README + F1 screen); `textual>=0.86` (theme system) in requirements; splash version string.
+
+---
+
+## [3.1.0] - 2026-09-08 - Real Theme System
+
+### Added
+- `utils/themes.py`: all 8 themes (Jarvis, Dark, Light, Dracula, Nord, Solarized Dark, Gruvbox, Monokai) as real `textual.theme.Theme` objects, registered once at startup. Switching now sets `app.theme` natively instead of hand-toggling CSS classes, so any CSS written against `$primary`/`$background`/`$surface`/`$panel`/etc. re-colors automatically for all 8 -- new themes only need adding to this one file, not to every screen's CSS
+- Migrated ~460 hardcoded colors across all 16 CSS-bearing files (`utils/constants.py`, all 6 original screens' `_utils.py` companion files, all 9 new plugin screens) to theme variables: structural backgrounds to `$background`/`$panel`, the common subtle borders to `$primary-darken-3`, muted/placeholder text to `$text-muted`, and hover highlights to `$boost`. Each app's distinct signature accent color (dialer's green, music player's pink, jarvis's cyan, etc.) is kept as a fixed hue on top of the adaptive background/border/text -- that's intentional per-app branding, not something a theme switch should erase
+- Theme Customizer, the Ctrl+P command palette, and the in-app Command Palette now list and can genuinely switch to all 8 themes (previously only Jarvis/Dark/Light were wired up anywhere)
+- The existing hand-written `.theme-dark`/`.theme-light` overrides are kept as-is on top of this for backward compatibility -- they still apply an extra layer of tuning for those two themes specifically, and are simply bypassed (harmlessly) for the other 6
+
+---
+
+## [3.0.0] - 2026-09-03 - Major Enhancement
+
+### Added
+
+**Plugin Architecture** *(new: `plugins/` directory)*
+- Modular plugin system with base classes: `Plugin`, `ToolPlugin`, `AppPlugin`, `SystemCommandPlugin`
+- `PluginManager` for loading, enabling/disabling, and managing plugins
+- JSON and Python plugin definition formats
+- Plugin configuration persistence
+- Command providers for Tools, Apps, System Commands, Themes
+
+**New Apps (6)** *(new: `plugins/apps/*.py`)*
+- **Process Manager** - View, search, kill processes with details
+- **Network Scanner** - Ping sweep, TCP port scan, SYN scan (nmap), export to JSON
+- **Log Viewer** - Browse system logs with regex filtering, presets (errors, warnings, tail), export
+- **Config Editor** - Edit config files with syntax highlighting (JSON, YAML, TOML, INI, Shell), validation, backup
+- **System Dashboard** - Real-time metrics: CPU, Memory, Battery, Temperature, Storage, Network I/O, Load, Uptime with tabs for Processes, Network, Disks, Logs
+- **Package Manager** - Visual pkg frontend: search, install, remove, upgrade, show info
+
+**UI/UX Enhancements** *(new: `plugins/apps/themecustomizer.py`, `plugins/apps/shortcuts.py`, `plugins/apps/commandpalette.py`)*
+- **Command Palette** (Ctrl+P) - Fuzzy search all commands, tools, apps, system commands, themes
+- **Theme Customizer** (Ctrl+T) - 8 built-in themes + live color customization with preview
+- **Shortcuts Reference** (F1) - Complete keyboard shortcuts organized by category
+- **Global Hotkeys**: Ctrl+P (Palette), Ctrl+T (Theme), Ctrl+R (Refresh), Ctrl+Q (Quit), F1 (Help)
+
+**New Tools (16)** *(new: `plugins/tools/*.py`)*
+- **burpsuite** - Web app security testing
+- **docker** - Container platform (rootless)
+- **terraform** - Infrastructure as Code
+- **kubectl** - Kubernetes CLI
+- **helm** - Kubernetes package manager
+- **ansible** - IT automation
+- **lazydocker** - Docker TUI
+- **btop** - Modern resource monitor
+- **glow** - Markdown renderer
+- **fzf** - Fuzzy finder
+- **ripgrep** - Fast search
+- **fd** - Fast find
+- **bat** - Cat with syntax highlighting
+- **eza** - Modern ls
+- **delta** - Git diff pager
+- **gh** - GitHub CLI
+- **tldr** - Simplified man pages
+- **httpie** - HTTP client
+
+**New System Commands (9)** *(new: `plugins/system/*.py`)*
+- **cpu** - CPU info and usage
+- **gpu** - GPU info
+- **netio** - Network I/O statistics
+- **diskio** - Disk I/O statistics
+- **thermal** - Thermal zones and temperatures
+- **memdetail** - Detailed memory info
+- **kernel** - Kernel version and config
+- **docker** - Docker version and containers
+- **kubernetes** - K8s cluster info
+
+**Theme Presets (8 total)**
+- Jarvis (default), Dark, Light, Dracula, Nord, Solarized Dark, Gruvbox, Monokai
+
+### Changed
+
+- **Main Application** (`main.py`) - Complete rewrite with plugin system, dynamic tab population, command providers
+- **Tools Tab** - Now populated dynamically from plugins, organized by category
+- **System Tab** - Now populated dynamically from plugins, grouped by category
+- **Apps Tab** - Now includes both built-in and plugin apps
+- **Plugins Tab** - New tab for managing plugin enable/disable state
+- **Architecture** - Separated plugin definitions from core application logic
+
+### Fixed
+
+- Boolean values in system command plugins (true/false → True/False)
+- ColorPicker import removed (not available in Textual 8.2.8)
+- DataTree → Tree widget compatibility
+- App failed to start: `populate_tools_tab`/`populate_system_tab`/`populate_apps_tab` used `yield` inside a plain method instead of `compose()`, so calling them from `on_mount()` silently did nothing (or raised `MountError` in an earlier version of the same code) and the Tools/System/Apps tabs never populated — rebuilt to construct each widget tree via constructor args and mount it in one call
+- `plugins/manager.py` referenced `Callable` without importing it from `typing`, raising `NameError` on plugin load — harmless on Python 3.14 only because deferred annotation evaluation (PEP 649) never evaluates it, but a hard crash on earlier Python versions
+- Duplicate "Dev" / "Development" tool categories merged into a single "Development" category
+- Splash screen never dismissed, on any device: `_close_once`'s guard checked `hasattr(self, "_closed")`, but `_closed` is already a real attribute on every `Screen` (inherited from Textual's own `MessagePump`, used for its internal message loop) — so the guard returned immediately on the very first call, every time, and `pop_screen()` was never reached. Renamed the flag to `_splash_dismissed`; also added a 6s fallback timer and a try/finally around the diagnosis checks so the splash can't get stuck again for an unrelated reason either
+- Plugins tab tree duplicated itself on every refresh (toggle a plugin, reload) because `populate_plugins_tab` never cleared the tree before rebuilding it — added `tree.clear()`
+- Disabling a tool/app/system command from the Plugins tab made it vanish instead of showing as disabled, because `get_all_tools`/`get_all_apps`/`get_all_system_commands` only ever return enabled items — added an `include_disabled` option and used it for the management tree specifically (Tools/System/Apps tabs keep the old enabled-only behavior)
+- Process Manager: one malformed `ps` output line (format varies across Termux/Android `ps` builds) could silently abort the whole refresh; now a bad line is skipped and logged instead, and a non-zero/empty `ps` result is reported instead of failing quietly
+- `self.call_from_thread(...)` was called directly on `self` in Process Manager, Package Manager, System Dashboard, and Network Scanner, but `self` there is a `Screen` and only `App` has `call_from_thread` — every background-thread callback in those 4 files (~59 call sites) raised `AttributeError` and was silently dropped by the worker system. Fixed to `self.app.call_from_thread(...)` throughout. This was the root cause of the Process Manager and Package Manager crashes, and very likely of System Dashboard never updating (looked like lag) and Network Scanner never showing results (looked like it didn't work)
+- `populate_tools_tab`/`populate_system_tab`/`populate_apps_tab` crashed with a duplicate-ID error on any refresh (Reload button, toggling a plugin), because `remove_children()` doesn't complete synchronously — new widgets got mounted with the same IDs as the not-yet-removed old ones. Made all three `async` and properly `await` both `remove_children()` and `mount()`; `on_mount`, `reload_plugins`, and `on_button_pressed` updated to await them
+- Command Palette: `ListView.Highlighted`/`Selected` events don't have an `.index` attribute (that crashed on every keyboard navigation) — now reads `.index` from the `ListView` widget itself
+- Command Palette: added tappable Run and Back buttons (previously Enter/Esc keyboard-only)
+- Package Manager: added a Back button; Update Lists/Upgrade All buttons were silently no-oping when no package row was selected, because a guard meant only for Install/Remove/Info ran unconditionally for every button — narrowed it to just those three
+- System Dashboard, Shortcuts, Log Viewer: added Back buttons (previously Esc-only)
+- Theme Customizer: added a Back button. Root-caused "theme doesn't change" — only the Jarvis/Dark/Light presets have matching CSS (`.theme-dark`/`.theme-light` in `utils/constants.py`); the other 5 presets (Dracula, Nord, Solarized Dark, Gruvbox, Monokai) only ever updated the live-preview panel and wrote a CSS file nothing loads. It now says so explicitly instead of silently doing nothing after "saving"
+- Log Viewer: the "System" category pointed at desktop-Linux paths (`/var/log/syslog`, `/var/log/messages`, `/var/log/auth.log`, `/var/log/kern.log`, `/var/log/dmesg`) that don't exist on Android — replaced with paths that actually exist under Termux's prefix (apt's own logs) plus `/proc/version`
+- Config Editor: binary files (e.g. `~/.termux/font.ttf`) were opened in text mode with `errors='ignore'`, silently mangling them into garbage instead of failing — now detected up front and shown as a clear read-only notice instead
+- System Dashboard: 8 of its `subprocess.run()` calls (`df`, `uname`, `ip addr`, `ip route`, `ss`, `mount`) had no timeout at all; combined with a 2s refresh interval, one hang meant worker threads piling up indefinitely. Added `timeout=5` to all of them
+- Network Scanner: `#scan-config` had a fixed `height: 8`, but its own border + padding ate half of that, clipping the Ports field, Mode selector, and the Start Scan button entirely off-screen — this, not just the `call_from_thread` bug, was why scanning looked broken. Changed to `height: auto`
+- Package Manager: loading the package list crashed with a `DataTable` duplicate-key error once two packages shared a name (Termux's repo has 100k+ packages) — the code keyed each row by package name, but nothing in the file actually looks rows up by key (selection is by `cursor_row`), so the key served no purpose and only added a crash risk. Removed it
+- The 9 new plugin app screens (Package Manager, Process Manager, System Dashboard, Network Scanner, Log Viewer, Config Editor, Theme Customizer, Shortcuts, Command Palette) used Textual's stock `Header()`/`Footer()`, which overflowed and got visually cut off on narrow phone-width terminals, and had no per-app button color the way the original 7 apps (Music Player, File Browser, etc.) do. Replaced Header/Footer with the same custom "← Back ◈ Title ◈" bar the original apps use, and added distinct colors for each app's button on the Apps tab. Package Manager's and Log Viewer's toolbars were also overcrowded (5+ buttons/fields in one row, overflowing) — split into multiple rows; Shortcuts' 15+ category filter buttons now scroll horizontally instead of overflowing
+- Added `.theme-dark`/`.theme-light` CSS for the new shared top bar. Full per-widget theme parity for the 9 new screens (the original apps each have 26–112 theme-specific rules) is a larger follow-up, not yet done
+
+---
+
+## [2.9.5] - Previous
 
 ### Added
 
@@ -88,13 +220,18 @@ Termux-TUI
     └── helpers.py
 
 ```
+
 ### Fixed
 - bug fixes in github repo finder
+
+---
 
 ## [2.6.1]
 
 ### Fixed
 - on main splash screen, clicking on any button skipped the diagnosis. Fixed that.
+
+---
 
 ## [2.6.0]
 
@@ -141,10 +278,14 @@ Termux-TUI
 ### Changed
 - Visual Improvement: added a separator between the json output to make it better distinguishable
 
+---
+
 ## [2.5.1]
 
 ### Fixed
 - crash in dialer.
+
+---
 
 ## [2.5.0]
 
@@ -160,6 +301,8 @@ Termux-TUI
 - app interface changed to `grid` from `horizontal`
 - Termux-TUI logo
 
+
+---
 
 ## [2.0.0]
 

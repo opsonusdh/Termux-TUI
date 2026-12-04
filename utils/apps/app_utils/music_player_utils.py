@@ -52,13 +52,26 @@ def scan_music(dirs):
     return songs
 
 
-def mp_run(*args):
+def mp_run_checked(*args):
+    """Run a media-player command and report failures, including soft failures."""
     try:
         r = subprocess.run(['termux-media-player', *args],
                            capture_output=True, text=True, timeout=5)
-        return r.stdout.strip()
-    except Exception:
-        return ""
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, str(exc)
+
+    output = (r.stdout or "").strip()
+    error = (r.stderr or "").strip()
+    if r.returncode != 0:
+        return False, output or error
+    if output.startswith(("No previous track to resume!", "No track currently!")):
+        return False, output
+    return True, output
+
+
+def mp_run(*args):
+    """Return command output for callers that only need parsed text."""
+    return mp_run_checked(*args)[1]
 
 
 def mp_info():
@@ -81,13 +94,13 @@ def mp_info():
     
 MUSIC_PLAYER_SETTING_CSS="""
  MusicPlayerSettingsScreen {
-	background: #0a0a0f;
+	background: $panel;
 }
 
 #set-header {
 	height: 3;
-	background: #000020;
-	border-bottom: solid #1a1a3e;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 #set-title {
@@ -98,8 +111,8 @@ MUSIC_PLAYER_SETTING_CSS="""
 
 #set-close {
 	width: 12;
-	background: #0d0d1a;
-	color: #444466;
+	background: $panel;
+	color: $text-muted;
 	border: none;
 }
 
@@ -109,7 +122,7 @@ MUSIC_PLAYER_SETTING_CSS="""
 
 #set-scroll {
 	height: 1fr;
-	background: #0a0a0f;
+	background: $panel;
 	padding: 1;
 }
 
@@ -133,9 +146,9 @@ MUSIC_PLAYER_SETTING_CSS="""
 
 .set-dir-btn {
 	width: 100%;
-	background: #050510;
+	background: $panel;
 	color: #00ff41;
-	border: solid #1a1a3e;
+	border: solid $primary-darken-3;
 	height: 3;
 	margin: 0 0 1 0;
 	content-align: left middle;
@@ -147,7 +160,7 @@ MUSIC_PLAYER_SETTING_CSS="""
 
 #set-add-dir {
 	width: 80%;
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 	margin: 1 0;
@@ -155,7 +168,7 @@ MUSIC_PLAYER_SETTING_CSS="""
 
 #set-delete-dir {
 	width: 20%;
-	background: #1a0000;
+	background: $panel;
 	color: red;
 	border: tall red;
 	margin: 1 0;
@@ -173,9 +186,9 @@ MUSIC_PLAYER_SETTING_CSS="""
 
 #set-dir-input {
 	display: none;
-	background: #050510;
+	background: $panel;
 	color: #00ff41;
-	border: tall #333355;
+	border: tall $primary-darken-3;
 }
 
 #set-mode-row {
@@ -189,14 +202,14 @@ MUSIC_PLAYER_SETTING_CSS="""
 
 .mode-btn {
 	width: 14;
-	background: #0d0d1a;
-	color: #444466;
-	border: tall #333355;
+	background: $panel;
+	color: $text-muted;
+	border: tall $primary-darken-3;
 	margin: 0 1;
 }
 
 .mode-btn.active {
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 }
@@ -215,12 +228,12 @@ MUSIC_PLAYER_SETTING_CSS="""
 
 /* DARK theme */
 MusicPlayerSettingsScreen.theme-dark {
-	background: #111116;
+	background: $panel;
 }
 
 MusicPlayerSettingsScreen.theme-dark #set-header {
-	background: #1a1a24;
-	border-bottom: solid #2a2a3a;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 MusicPlayerSettingsScreen.theme-dark #set-title {
@@ -228,7 +241,7 @@ MusicPlayerSettingsScreen.theme-dark #set-title {
 }
 
 MusicPlayerSettingsScreen.theme-dark #set-close {
-	background: #22223a;
+	background: $panel;
 	color: #555570;
 }
 
@@ -237,7 +250,7 @@ MusicPlayerSettingsScreen.theme-dark #set-close:hover {
 }
 
 MusicPlayerSettingsScreen.theme-dark #set-scroll {
-	background: #111116;
+	background: $panel;
 }
 
 MusicPlayerSettingsScreen.theme-dark .set-section {
@@ -245,9 +258,9 @@ MusicPlayerSettingsScreen.theme-dark .set-section {
 }
 
 MusicPlayerSettingsScreen.theme-dark .set-dir-btn {
-	background: #18181f;
+	background: $panel;
 	color: #7ec8e3;
-	border: solid #2a2a3a;
+	border: solid $primary-darken-3;
 }
 
 MusicPlayerSettingsScreen.theme-dark .set-dir-btn:hover {
@@ -260,13 +273,13 @@ MusicPlayerSettingsScreen.theme-dark .set-dir-btn.selected {
 }
 
 MusicPlayerSettingsScreen.theme-dark #set-add-dir {
-	background: #1a2233;
+	background: $panel;
 	color: #7ec8e3;
 	border: tall #5b8dd9;
 }
 
 MusicPlayerSettingsScreen.theme-dark #set-delete-dir {
-	background: #1a0000;
+	background: $panel;
 	color: red;
 	border: tall red;
 }
@@ -277,19 +290,19 @@ MusicPlayerSettingsScreen.theme-dark #set-delete-dir:hover {
 }
 
 MusicPlayerSettingsScreen.theme-dark #set-dir-input {
-	background: #18181f;
+	background: $panel;
 	color: #7ec8e3;
-	border: tall #2a2a3a;
+	border: tall $primary-darken-3;
 }
 
 MusicPlayerSettingsScreen.theme-dark .mode-btn {
-	background: #22223a;
+	background: $panel;
 	color: #555570;
-	border: tall #2a2a3a;
+	border: tall $primary-darken-3;
 }
 
 MusicPlayerSettingsScreen.theme-dark .mode-btn.active {
-	background: #1a2233;
+	background: $panel;
 	color: #7ec8e3;
 	border: tall #5b8dd9;
 }
@@ -394,14 +407,14 @@ MusicPlayerSettingsScreen.theme-light #set-stop-switch {
 
 MUSIC_PLAYER_CSS="""
  MusicPlayerScreen {
-	background: #0a0a0f;
+	background: $panel;
 }
 
 /* header bar */
 #mp-header {
 	height: 4;
-	background: #000020;
-	border-bottom: double #1a1a3e;
+	background: $panel;
+	border-bottom: double $primary-darken-3;
 	padding: 0 1;
 }
 #mp-header-title {
@@ -414,37 +427,38 @@ MUSIC_PLAYER_CSS="""
 /* search bar */
 #mp-searchbar {
 	height: 4;
-	background: #000020;
-	border-bottom: solid #1a1a3e;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 	padding: 0 1;
 }
 
 #mp-search {
 	width: 1fr;
-	background: #050510;
+	background: $panel;
 	color: #00ff41;
-	border: tall #1a1a3e;
+	border: tall $primary-darken-3;
 }
 
 #mp-settings-btn {
-	width: 5;
-	background: #0d0d1a;
+	width: 7;
+	height: 3;
+	background: $panel;
 	color: #00ffff;
-	border: tall #1a1a3e;
+	border: tall $primary-darken-3;
 	margin-left: 1;
 	padding: 0;
 }
 
 #mp-settings-btn:hover {
-	background: #1a1a3e;
+	background: $panel;
 }
 
 /* search results overlay */
 #mp-results {
 	display: none;
 	height: 1fr;
-	background: #020208;
-	border: solid #1a1a3e;
+	background: $panel;
+	border: solid $primary-darken-3;
 }
 
 #mp-results.visible {
@@ -453,7 +467,7 @@ MUSIC_PLAYER_CSS="""
 
 .mp-result {
 	width: 100%;
-	background: #020208;
+	background: $panel;
 	color: #00ff41;
 	border: none;
 	height: 1;
@@ -462,14 +476,14 @@ MUSIC_PLAYER_CSS="""
 }
 
 .mp-result:hover {
-	background: #0a1a0a;
+	background: $panel;
 }
 
 /* main player area */
 #mp-main {
 	height: 1fr;
 	align: center middle;
-	background: #0a0a0f;
+	background: $panel;
 }
 
 #mp-track {
@@ -496,7 +510,7 @@ MUSIC_PLAYER_CSS="""
 
 #mp-time-pos {
 	width: 7;
-	color: #444466;
+	color: $text-muted;
 	content-align: right middle;
 }
 
@@ -508,7 +522,7 @@ MUSIC_PLAYER_CSS="""
 
 #mp-time-dur {
 	width: 7;
-	color: #444466;
+	color: $text-muted;
 	content-align: left middle;
 }
 
@@ -520,7 +534,7 @@ MUSIC_PLAYER_CSS="""
 
 #mp-prev {
 	width: 11;
-	background: #0d0d1a;
+	background: $panel;
 	color: #00ffff;
 	border: tall #00ffff;
 	margin: 0 1;
@@ -528,7 +542,7 @@ MUSIC_PLAYER_CSS="""
 
 #mp-playpause {
 	width: 13;
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 	margin: 0 1;
@@ -536,7 +550,7 @@ MUSIC_PLAYER_CSS="""
 
 #mp-next {
 	width: 11;
-	background: #0d0d1a;
+	background: $panel;
 	color: #00ffff;
 	border: tall #00ffff;
 	margin: 0 1;
@@ -545,14 +559,14 @@ MUSIC_PLAYER_CSS="""
 /* bottom bar */
 #mp-bottombar {
 	height: 3;
-	background: #000020;
-	border-top: solid #1a1a3e;
+	background: $panel;
+	border-top: solid $primary-darken-3;
 }
 
 #mp-back {
 	width: 1fr;
-	background: #0d0d1a;
-	color: #444466;
+	background: $panel;
+	color: $text-muted;
 	border: none;
 }
 
@@ -562,52 +576,52 @@ MUSIC_PLAYER_CSS="""
 
 #mp-nowplaying-bar {
 	width: 2fr;
-	color: #444466;
+	color: $text-muted;
 	content-align: center middle;
 }
 
 /* DARK */
 MusicPlayerScreen.theme-dark {
-	background: #111116;
+	background: $panel;
 }
 
 MusicPlayerScreen.theme-dark #mp-searchbar {
-	background: #1a1a24;
-	border-bottom: solid #2a2a3a;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 MusicPlayerScreen.theme-dark #mp-search {
-	background: #18181f;
+	background: $panel;
 	color: #7ec8e3;
-	border: tall #2a2a3a;
+	border: tall $primary-darken-3;
 }
 
 MusicPlayerScreen.theme-dark #mp-settings-btn {
-	background: #22223a;
+	background: $panel;
 	color: #c9b8f0;
-	border: tall #2a2a3a;
+	border: tall $primary-darken-3;
 }
 
 MusicPlayerScreen.theme-dark #mp-settings-btn:hover {
-	background: #2a2a3a;
+	background: $panel;
 }
 
 MusicPlayerScreen.theme-dark #mp-results {
-	background: #0e0e14;
-	border: solid #2a2a3a;
+	background: $panel;
+	border: solid $primary-darken-3;
 }
 
 MusicPlayerScreen.theme-dark .mp-result {
-	background: #0e0e14;
+	background: $panel;
 	color: #7ec8e3;
 }
 
 MusicPlayerScreen.theme-dark .mp-result:hover {
-	background: #1a2233;
+	background: $panel;
 }
 
 MusicPlayerScreen.theme-dark #mp-main {
-	background: #111116;
+	background: $panel;
 }
 
 MusicPlayerScreen.theme-dark #mp-track {
@@ -631,30 +645,30 @@ MusicPlayerScreen.theme-dark #mp-time-dur {
 }
 
 MusicPlayerScreen.theme-dark #mp-prev {
-	background: #22223a;
+	background: $panel;
 	color: #c9b8f0;
 	border: tall #7c5cbf;
 }
 
 MusicPlayerScreen.theme-dark #mp-playpause {
-	background: #1a2233;
+	background: $panel;
 	color: #7ec8e3;
 	border: tall #5b8dd9;
 }
 
 MusicPlayerScreen.theme-dark #mp-next {
-	background: #22223a;
+	background: $panel;
 	color: #c9b8f0;
 	border: tall #7c5cbf;
 }
 
 MusicPlayerScreen.theme-dark #mp-bottombar {
-	background: #1a1a24;
-	border-top: solid #2a2a3a;
+	background: $panel;
+	border-top: solid $primary-darken-3;
 }
 
 MusicPlayerScreen.theme-dark #mp-back {
-	background: #22223a;
+	background: $panel;
 	color: #555570;
 }
 

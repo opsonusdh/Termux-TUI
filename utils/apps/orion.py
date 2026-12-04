@@ -6,6 +6,7 @@ from textual import work
 from rich.text import Text
 import subprocess, os, threading, time, re
 
+from utils.responsive import ResponsiveScreen
 from utils.apps.app_utils.orion_utils import (
     ORION_DIR, CORE_DIR, STT_DIR, CONFIG, save_orion_config,
     orion_installed, stt_installed, api_keys_exist,
@@ -336,7 +337,7 @@ class OrionInstallScreen(Screen):
         time.sleep(0.5)
         self.app.call_from_thread(self.dismiss, True)
 
-class OrionScreen(Screen):
+class OrionScreen(ResponsiveScreen):
     CSS = ORION_CSS
 
     _proc          = None
@@ -353,7 +354,7 @@ class OrionScreen(Screen):
         with Horizontal(id="orion-body"):
 
             with Vertical(id="orion-sidebar"):
-                yield Static("[ SYSTEM ]", id="orion-sys-title")              
+                yield Static("◈ SYSTEM ◈", id="orion-sys-title")
                 with Horizontal(classes="sys-row"):
                     yield Static("BAT", classes="sys-key")
                     yield Static("...", id="sys-bat", classes="sys-val")
@@ -364,8 +365,8 @@ class OrionScreen(Screen):
                     yield Static("RAM", classes="sys-key")
                     yield Static("...", id="sys-mem", classes="sys-val")
                 
-                yield Static("░" * 18, id="orion-mem-bar")
-                yield Static("[ TOOLS ]", id="orion-tool-title")
+                yield Static("░" * 16, id="orion-mem-bar")
+                yield Static("◈ TOOLS ◈", id="orion-tool-title")
                 with ScrollableContainer(id="orion-tool-scroll"):
                     for name, icon in TOOLS:
                         yield Static(
@@ -412,8 +413,8 @@ class OrionScreen(Screen):
                 self.query_one("#sys-mem", Static).update(mem_str)
                 try:
                     pct    = int(re.search(r"\((\d+)%\)", mem_str).group(1))
-                    filled = int(pct / 100 * 18)
-                    bar    = "█" * filled + "░" * (18 - filled)
+                    filled = int(pct / 100 * 16)
+                    bar    = "█" * filled + "░" * (16 - filled)
                     self.query_one("#orion-mem-bar", Static).update(bar)
                 except Exception:
                     pass

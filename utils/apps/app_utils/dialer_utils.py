@@ -18,17 +18,22 @@ def call_number(number):
 def fetch_contacts():
     out = run_cmd('termux-contact-list', timeout=15)
     try:
-        return json.loads(out)
+        data = json.loads(out)
     except json.JSONDecodeError:
         return []
+    # An error comes back as a JSON object/str; iterating that later raised AttributeError
+    # (str has no .get) inside a button handler.
+    return [c for c in data if isinstance(c, dict)] if isinstance(data, list) else []
 
 def fetch_call_log(limit=20, offset=0):
     out = run_cmd('termux-call-log', '-l', str(limit), '-o', str(offset), timeout=10)
     try:
         logs = json.loads(out)
-        return list(reversed(logs))
     except json.JSONDecodeError:
         return []
+    if not isinstance(logs, list):
+        return []
+    return list(reversed([entry for entry in logs if isinstance(entry, dict)]))
 
 def type_icon(t):
     t = t.upper()
@@ -58,14 +63,14 @@ def match_contacts(typed, contacts):
 # CSS
 DIALER_CSS="""
  DialerScreen {
-	background: #0a0a0f;
+	background: $background;
 }
 
 /* header */
 #dial-header {
 	height: 3;
-	background: #000020;
-	border-bottom: solid #1a1a3e;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 #dial-header-title {
@@ -77,8 +82,8 @@ DIALER_CSS="""
 
 #dial-back {
 	width: 12;
-	background: #0d0d1a;
-	color: #444466;
+	background: $panel;
+	color: $text-muted;
 	border: none;
 }
 
@@ -89,21 +94,22 @@ DIALER_CSS="""
 /* tab bar */
 #dial-tabs {
 	height: 4;
-	background: #000020;
-	border-bottom: solid #1a1a3e;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 .dial-tab {
 	width: 1fr;
-	background: #0d0d1a;
-	color: #444466;
+	min-width: 0;
+	background: $panel;
+	color: $text-muted;
 	border: none;
 	height: 3;
 }
 
 .dial-tab.active {
 	color: #00ffff;
-	background: #000030;
+	background: $panel;
 	border-bottom: tall #00ffff;
 }
 
@@ -129,9 +135,9 @@ DIALER_CSS="""
 
 /* dialer display */
 #dial-display {
-	height: 1fr;
-	background: #050510;
-	border-bottom: solid #1a1a3e;
+	height: 6;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 	padding: 0 2;
 }
 
@@ -143,13 +149,15 @@ DIALER_CSS="""
 }
 
 #dial-suggestions {
-	height: 10;
+	height: 2;
 }
 
 .dial-suggest {
 	width: 1fr;
-	background: #050510;
-	color: #444466;
+	min-width: 0;
+
+	background: $panel;
+	color: $text-muted;
 	border: none;
 	height: 2;
 	margin: 0 1 0 0;
@@ -157,48 +165,47 @@ DIALER_CSS="""
 
 .dial-suggest:hover {
 	color: #00ffff;
-	background: #0a0a2f;
+	background: $panel;
 }
 
 /* numpad */
 #dial-pad {
 	height: 1fr;
 	align: center middle;
-	background: #0a0a0f;
+	background: $background;
+}
+
+#dial-grid-row {
+	height: 1fr;
+	width: 100%;
+	align: center middle;
 }
 
 #dial-grid {
 	display: block;
 	grid-size: 3 4;
-	grid-gutter: 1;
-	width: 100%;
-	padding: 1;
-}
-
-.dial-key {
-	width: 1fr;
+	grid-gutter: 0 1;
+	width: 44;
+	max-width: 100%;
 	height: 1fr;
-	background: #0d0d1a;
-	color: #00ffff;
-	border: tall #1a1a3e;
-}
-
-.dial-key:hover {
-	background: #1a1a3e;
-	border: tall #00ffff;
+	min-height: 12;
+	max-height: 20;
+	padding: 0 1;
 }
 
 .dial-key {
-	width: 10;
-	height: 4;
-	background: #0d0d1a;
+	width: 100%;
+	min-width: 0;
+	height: 100%;
+
+	background: $panel;
 	color: #00ffff;
-	border: tall #1a1a3e;
-	margin: 0 1;
+	border: tall $primary-darken-3;
+	margin: 0;
 }
 
 .dial-key:hover {
-	background: #1a1a3e;
+	background: $panel;
 	border: tall #00ffff;
 }
 
@@ -210,7 +217,7 @@ DIALER_CSS="""
 #dial-call {
 	width: 22;
 	height: 4;
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 }
@@ -223,7 +230,7 @@ DIALER_CSS="""
 #dial-del {
 	width: 10;
 	height: 4;
-	background: #1a0000;
+	background: $panel;
 	color: red;
 	border: tall red;
 	margin-left: 2;
@@ -234,15 +241,52 @@ DIALER_CSS="""
 	color: #000000;
 }
 
+DialerScreen.layout-narrow #dial-call {
+	width: 16;
+}
+DialerScreen.layout-narrow #dial-del {
+	width: 8;
+	margin-left: 1;
+}
+
+DialerScreen.layout-short #dial-display {
+	height: 5;
+}
+DialerScreen.layout-short #dial-number {
+	height: 2;
+}
+DialerScreen.layout-short #dial-grid {
+	min-height: 8;
+	max-height: 12;
+}
+DialerScreen.layout-short #dial-call-row {
+	height: 4;
+}
+DialerScreen.layout-short .dial-key {
+	border: none;
+	border-bottom: tall $primary-darken-3;
+}
+DialerScreen.layout-short .dial-key:hover {
+	border: none;
+	border-bottom: tall #00ffff;
+}
+
+DialerScreen.layout-short #dial-call {
+	height: 3;
+}
+DialerScreen.layout-short #dial-del {
+	height: 3;
+}
+
 /* logs */
 #logs-scroll {
 	height: 1fr;
-	background: #020208;
+	background: $panel;
 }
 
 .log-row {
 	height: 6;
-	border-bottom: solid #1a1a3e;
+	border-bottom: solid $primary-darken-3;
 	padding: 0 1;
 }
 
@@ -257,14 +301,14 @@ DIALER_CSS="""
 }
 
 .log-meta {
-	color: #444466;
+	color: $text-muted;
 	height: 2;
 	content-align: left middle;
 }
 
 .log-call-btn {
 	width: 10;
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 	margin: 1 0;
@@ -278,9 +322,9 @@ DIALER_CSS="""
 .logs-load-more-btn {
 	width: 100%;
 	height: 3;
-	background: #0d0d1a;
-	color: #444466;
-	border: tall #1a1a3e;
+	background: $panel;
+	color: $text-muted;
+	border: tall $primary-darken-3;
 }
 
 .logs-load-more-btn:hover {
@@ -288,7 +332,7 @@ DIALER_CSS="""
 }
 
 #logs-loading {
-	color: #444466;
+	color: $text-muted;
 	text-align: center;
 	content-align: center middle;
 	height: 3;
@@ -296,19 +340,19 @@ DIALER_CSS="""
 
 /* contacts */
 #contacts-search {
-	background: #050510;
+	background: $panel;
 	color: #00ff41;
-	border: tall #1a1a3e;
+	border: tall $primary-darken-3;
 }
 
 #contacts-scroll {
 	height: 1fr;
-	background: #020208;
+	background: $panel;
 }
 
 .contact-row {
 	height: 6;
-	border-bottom: solid #1a1a3e;
+	border-bottom: solid $primary-darken-3;
 	padding: 0 1;
 }
 
@@ -323,14 +367,14 @@ DIALER_CSS="""
 }
 
 .contact-num {
-	color: #444466;
+	color: $text-muted;
 	height: 2;
 	content-align: left middle;
 }
 
 .contact-call-btn {
 	width: 10;
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 	margin: 1 0;
@@ -342,7 +386,7 @@ DIALER_CSS="""
 }
 
 #contacts-loading {
-	color: #444466;
+	color: $text-muted;
 	text-align: center;
 	content-align: center middle;
 	height: 3;
@@ -350,16 +394,16 @@ DIALER_CSS="""
 
 /* themes */
 DialerScreen.theme-dark {
-	background: #111116;
+	background: $panel;
 }
 
 DialerScreen.theme-dark #dial-header {
-	background: #1a1a24;
-	border-bottom: solid #2a2a3a;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 DialerScreen.theme-dark #dial-back {
-	background: #22223a;
+	background: $panel;
 	color: #555570;
 }
 
@@ -368,24 +412,24 @@ DialerScreen.theme-dark #dial-back:hover {
 }
 
 DialerScreen.theme-dark #dial-tabs {
-	background: #1a1a24;
-	border-bottom: solid #2a2a3a;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 DialerScreen.theme-dark .dial-tab {
-	background: #22223a;
+	background: $panel;
 	color: #555570;
 }
 
 DialerScreen.theme-dark .dial-tab.active {
 	color: #c9b8f0;
-	background: #1a1a2e;
+	background: $panel;
 	border-bottom: tall #7c5cbf;
 }
 
 DialerScreen.theme-dark #dial-display {
-	background: #18181f;
-	border-bottom: solid #2a2a3a;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 DialerScreen.theme-dark #dial-number {
@@ -393,32 +437,32 @@ DialerScreen.theme-dark #dial-number {
 }
 
 DialerScreen.theme-dark .dial-suggest {
-	background: #18181f;
+	background: $panel;
 	color: #555570;
 }
 
 DialerScreen.theme-dark .dial-suggest:hover {
 	color: #c9b8f0;
-	background: #22223a;
+	background: $panel;
 }
 
 DialerScreen.theme-dark #dial-pad {
-	background: #111116;
+	background: $panel;
 }
 
 DialerScreen.theme-dark .dial-key {
-	background: #22223a;
+	background: $panel;
 	color: #c9b8f0;
-	border: tall #2a2a3a;
+	border: tall $primary-darken-3;
 }
 
 DialerScreen.theme-dark .dial-key:hover {
-	background: #2a2a3a;
+	background: $panel;
 	border: tall #7c5cbf;
 }
 
 DialerScreen.theme-dark #dial-call {
-	background: #1a2233;
+	background: $panel;
 	color: #7ec8e3;
 	border: tall #5b8dd9;
 }
@@ -429,7 +473,7 @@ DialerScreen.theme-dark #dial-call:hover {
 }
 
 DialerScreen.theme-dark #dial-del {
-	background: #330000;
+	background: $panel;
 	color: #ff6666;
 	border: tall #ff6666;
 }
@@ -440,11 +484,11 @@ DialerScreen.theme-dark #dial-del:hover {
 }
 
 DialerScreen.theme-dark #logs-scroll {
-	background: #0e0e14;
+	background: $panel;
 }
 
 DialerScreen.theme-dark .log-row {
-	border-bottom: solid #2a2a3a;
+	border-bottom: solid $primary-darken-3;
 }
 
 DialerScreen.theme-dark .log-name {
@@ -456,7 +500,7 @@ DialerScreen.theme-dark .log-meta {
 }
 
 DialerScreen.theme-dark .log-call-btn {
-	background: #1a2233;
+	background: $panel;
 	color: #7ec8e3;
 	border: tall #5b8dd9;
 }
@@ -467,17 +511,17 @@ DialerScreen.theme-dark .log-call-btn:hover {
 }
 
 DialerScreen.theme-dark #contacts-search {
-	background: #18181f;
+	background: $panel;
 	color: #7ec8e3;
-	border: tall #2a2a3a;
+	border: tall $primary-darken-3;
 }
 
 DialerScreen.theme-dark #contacts-scroll {
-	background: #0e0e14;
+	background: $panel;
 }
 
 DialerScreen.theme-dark .contact-row {
-	border-bottom: solid #2a2a3a;
+	border-bottom: solid $primary-darken-3;
 }
 
 DialerScreen.theme-dark .contact-name {
@@ -489,7 +533,7 @@ DialerScreen.theme-dark .contact-num {
 }
 
 DialerScreen.theme-dark .contact-call-btn {
-	background: #1a2233;
+	background: $panel;
 	color: #7ec8e3;
 	border: tall #5b8dd9;
 }

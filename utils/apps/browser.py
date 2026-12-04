@@ -1,12 +1,12 @@
 from textual.app import ComposeResult
-from textual.screen import Screen
+from utils.responsive import ResponsiveScreen
 from textual.widgets import Button, Static, Input
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, HorizontalScroll, Vertical
 import subprocess
 
 from utils.apps.app_utils.browser_utils import BROWSERS, _which, _detect_browser, BROWSER_CSS
 
-class BrowserScreen(Screen):
+class BrowserScreen(ResponsiveScreen):
 
     CSS = BROWSER_CSS
 
@@ -25,7 +25,7 @@ class BrowserScreen(Screen):
             )
 
             # Browser selector tabs
-            with Horizontal(id="br-tab-strip"):
+            with HorizontalScroll(id="br-tab-strip"):
                 for cmd, name, _ in BROWSERS:
                     avail = self._avail.get(cmd, False)
                     active = (cmd == self._active_cmd)

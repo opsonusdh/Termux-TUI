@@ -1,0 +1,3601 @@
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/CHANGELOG.md Termux-TUI/CHANGELOG.md
+--- a/CHANGELOG.md	2026-09-08 19:27:23.000000000 +0000
++++ b/CHANGELOG.md	2026-10-13 17:54:57.147456068 +0000
+@@ -4,6 +4,31 @@
+ 
+ ---
+ 
++## [3.1.1] - 2026-10-13 - Bug-fix round
++
++Found by static analysis, by actually loading the plugin system, and by executing the screens' logic against stand-ins for Textual (`tests/run_tests.py`, 42 experiments; the previous code passed none of them). Full list and an on-device test checklist: `FIXES_AND_EXPERIMENTS.md`.
++
++### Fixed
++- **Tool installs were killed after 30 s** (new default step timeout), which also left dpkg half-configured; default is now 30 min and child processes no longer inherit the TUI's stdin.
++- Clicking **INSTALL** / a system command started a worker from inside a worker thread (Textual cannot do that); both entry points are plain methods again. Same pattern removed from the Package Manager and YTmp3.
++- **Ctrl+R** crashed (`update_metrics`/`load_details` only exist on the System Dashboard); it now refreshes weather, battery and every plugin-built tab.
++- **Orion launcher** restored (module deleted, Apps-tab button and CSS dropped by the rewrite).
++- **Command palette**: DuplicateIds on the 2nd keystroke, Up/Down crash on empty results, Enter did nothing, launching an app popped the app it had just opened, "Refresh" crashed, palette opened from the Apps tab was empty.
++- **System Dashboard** crashed on open (`TabbedContent`/`TabPane` not imported); Network/Disks tabs always showed an error (`list.append` with 2 args); Export JSON exported `{}`.
++- **Plugin loader**: `plugins/system/docker.py` was never loaded (module name collided with `plugins/tools/docker.py`).
++- **Network Scanner**: `192.168.1.1-254` produced `192.168.1.1.254`; SYN scan duplicated rows; scan threads updated a closed screen; "auto" never worked when `ip route` is blocked (Android 11+).
++- **Package Manager**: wrong `pkg search` parsing (arch shown as description, bogus rows), nothing ever "Installed", Upgradable filter always empty, stale status after install/remove, UI touched from worker threads, no guard against parallel/accidental operations.
++- **Process Manager**: invisible selection, could SIGTERM the dashboard itself, Enter did nothing, no `ps --sort` fallback.
++- **Log Viewer**: regex filters starting with `.`/`/`/`~` were treated as file paths; log lines were parsed as markup; directories; Go-to-line.
++- **Config Editor**: unsupported highlight names (`sh`, `ini`, `text`...), auto-detect only worked for the first file, "Open any file", New File and Search were dead, Back discarded unsaved edits silently.
++- **Theme Customizer**: preview ignored typed colours, "Save" never applied custom colours (now a real Textual theme), presets duplicated (and differed from) `utils/themes.py`, config clobbered by a stale copy in `set_theme`, unsafe file writes.
++- Plugin on/off choices now persist; Tools/System/Apps tabs refresh when a plugin is toggled.
++- Home tab: recent-command buttons re-ran the 18-character truncated label; shell commands that read stdin hung the UI; weather/system info were lost while another screen was on top.
++- Thermal zones printed `42.50` for 42.050 °C; CPU info on ARM; Kubernetes with new kubectl; Helm install path.
++- Emoji reintroduced by the rewrite replaced by the project's Nerd Font glyphs; category colours for the long category names; stale shortcut documentation (README + F1 screen); `textual>=0.86` (theme system) in requirements; splash version string.
++
++---
++
+ ## [3.1.0] - 2026-09-08 - Real Theme System
+ 
+ ### Added
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/README.md Termux-TUI/README.md
+--- a/README.md	2026-09-03 03:58:59.000000000 +0000
++++ b/README.md	2026-10-13 17:54:57.061568120 +0000
+@@ -89,16 +89,16 @@
+ | `Esc` | Close Screen/Dialog |
+ | `Tab` | Next Focusable |
+ | `Shift+Tab` | Previous Focusable |
+-| `Ctrl+1-9` | Switch to Tab 1-9 |
++| `←` / `→` | Switch tab (while the tab bar is focused) |
+ 
+ ### App-Specific Shortcuts
+-- **Process Manager**: `R`=Refresh, `K`=Kill, `S`=Search
++- **Process Manager**: `R`=Refresh, `K`=Kill (press twice to confirm), `S`=Search, `Enter`=Details
+ - **Network Scanner**: `Enter`=Scan, `Stop`=Stop
+-- **Log Viewer**: `R`=Reload, `F`=Filter, `C`=Clear
++- **Log Viewer**: `R`=Reload, `F`=Filter, `C`=Clear, `G`=Go to line
+ - **Config Editor**: `Ctrl+S`=Save, `Ctrl+R`=Reload
+ - **System Dashboard**: `R`=Refresh
+-- **Package Manager**: `I`=Install, `R`=Remove, `U`=Update, `S`=Search
+-- **Music Player**: `Space`=Play/Pause, `←/→`=Prev/Next
++- **Package Manager**: `I`=Install, `R`=Remove (press twice to confirm), `U`=Update, `S`=Search
++- **Music Player**: tap the play / previous / next buttons (it has no key bindings)
+ 
+ ## 🎨 Themes
+ 
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/main.py Termux-TUI/main.py
+--- a/main.py	2026-10-10 07:38:02.000000000 +0000
++++ b/main.py	2026-10-13 07:41:04.397529050 +0000
+@@ -29,17 +29,17 @@
+ 
+ # Import plugin system
+ from plugins import PluginManager, PluginType
+-from plugins.base import ToolPlugin, AppPlugin, SystemCommandPlugin
++from plugins.base import ToolPlugin, AppPlugin, SystemCommandPlugin, DEFAULT_STEP_TIMEOUT
+ 
+ # Import constants and helpers
+-from utils.themes import THEMES, THEME_NAMES
++from utils.themes import THEMES, THEME_NAMES, build_custom_theme
+ from utils.constants import (
+     SPLASH, CSS_SPLASH_SCREEN, CSS_MAIN, BASIC_COMMANDS,
+     setup_font, restore_font, CONFIG_PATH, VERSION
+ )
+ from utils.helpers import (
+     strip_ansi, get_recent_programs, get_battery, get_memory,
+-    run_speedtest, flatten_json, load_config, save_config
++    run_speedtest, flatten_json, load_config, save_config, plain
+ )
+ 
+ # Import existing app screens (backward compatibility)
+@@ -273,36 +273,49 @@
+         # rather than being hand-added as CSS classes per screen.
+         for theme in THEMES:
+             self.register_theme(theme)
++
++        # A theme made in the Theme Customizer is stored as plain colours in the
++        # config file; turn it back into a real Theme so "custom" can be selected.
++        custom_colors = self._config.get("custom_colors")
++        if isinstance(custom_colors, dict) and custom_colors:
++            try:
++                self.register_theme(build_custom_theme(custom_colors))
++            except Exception:
++                pass  # a corrupt custom theme must never stop the app from starting
+         
+         # Register special handlers and parsers
+         self._plugin_manager.register_special_handler("speedtest", self._handle_speedtest)
+         self._plugin_manager.register_parser("json", self._parse_json)
+         
+-        # Load all plugins
++        # Load all plugins (and re-apply which ones the user switched off last time)
+         self._plugin_manager.load_all_plugins()
++        self._apply_saved_plugin_state()
+     
+     def compose(self) -> ComposeResult:
+         yield Header()
+         with TabbedContent():
+             # HOME TAB
+-            with TabPane("🏠 Home"):
++            with TabPane("\uf015 Home", id="tab-home"):
+                 with Vertical():
+                     with Horizontal(id="info-row"):
+                         with Vertical(id="sys-info-box"):
+                             yield Static("", id="sys-info")
+-                        yield Static("🌤 Loading weather...", id="weather")
++                        yield Static("\U000f199f Loading weather...", id="weather")
+                     with Horizontal(id="recent"):
+                         for prog in get_recent_programs():
+-                            yield Button(prog, classes="recent-btn")
++                            # Short label for display, FULL command kept in `name`
++                            # (the old code re-ran the 18-character truncated label).
++                            shown = prog if len(prog) <= 18 else prog[:17] + "…"
++                            yield Button(plain(shown), name=prog, classes="recent-btn")
+                     with Horizontal(id="action-row"):
+-                        yield Button("📦 Update", id="update-btn", variant="success")
++                        yield Button("\uf1b2 Update", id="update-btn", variant="success")
+                         yield Button("⬇ Install", id="install-btn", variant="primary")
+                     yield Input(placeholder="Package name...", id="pkg-input")
+                     yield Input(placeholder="$ Enter any command...", id="cmd-input")
+                     yield Log(id="log-view")
+             
+             # PACKAGES / TOOLS TAB
+-            with TabPane("📦 Tools"):
++            with TabPane("\uf1b2 Tools", id="tab-tools"):
+                 with Vertical():
+                     with VerticalScroll(id="pkg-scroll"):
+                         # Tools will be populated dynamically
+@@ -310,22 +323,22 @@
+                     yield RichLog(id="pkg-log", markup=True)
+             
+             # SYSTEM TAB
+-            with TabPane("⚙ System"):
++            with TabPane("⚙ System", id="tab-system"):
+                 with Vertical():
+                     with VerticalScroll(id="sys-scroll"):
+                         yield Static("Loading system commands...", id="sys-loading")
+                     yield RichLog(id="sys-log", markup=True)
+             
+             # APPS TAB
+-            with TabPane("🚀 Apps"):
++            with TabPane("\uf11b Apps", id="tab-apps"):
+                 with Grid(id="apps-grid"):
+                     yield Static("Loading apps...", id="apps-loading")
+             
+             # PLUGINS TAB (NEW)
+-            with TabPane("🔌 Plugins"):
++            with TabPane("\uf1e6 Plugins", id="tab-plugins"):
+                 with Vertical():
+                     with Horizontal(id="plugin-toolbar"):
+-                        yield Button("🔄 Reload", id="plugin-reload-btn", variant="primary")
++                        yield Button("\uf021 Reload", id="plugin-reload-btn", variant="primary")
+                         yield Button("⚙ Config", id="plugin-config-btn")
+                     yield Tree("Plugins", id="plugin-tree")
+                     yield RichLog(id="plugin-log", markup=True)
+@@ -337,7 +350,10 @@
+ 
+         self.fetch_weather()
+         self.set_interval(2, self.tick_sysinfo)  # Update every 2 seconds
+-        self.set_theme(self._config.get("theme", "jarvis"))
++        # A saved theme that no longer exists (e.g. "custom" after its colours were removed)
++        # must fall back to Jarvis instead of leaving Textual's default theme active.
++        saved_theme = self._config.get("theme", "jarvis")
++        self.set_theme(saved_theme if (saved_theme in THEME_NAMES or saved_theme in self.available_themes) else "jarvis")
+         
+         # Populate dynamic tabs after mount
+         await self.populate_tools_tab()
+@@ -345,12 +361,9 @@
+         await self.populate_apps_tab()
+         self.populate_plugins_tab()
+         
+-        # Add command providers
+-        self.COMMANDS = self.COMMANDS | {
+-            ToolCommand(self._plugin_manager, self),
+-            AppCommand(self._plugin_manager, self),
+-            SystemCommandProvider(self._plugin_manager, self),
+-        }
++        # NOTE: Ctrl+P opens the custom CommandPaletteScreen (see action_command_palette),
++        # so the Textual Provider classes above are not used. They used to be added to
++        # self.COMMANDS as *instances*, which Textual cannot call -> removed.
+     
+     async def populate_tools_tab(self):
+         """Populate the tools tab with plugin tools."""
+@@ -368,14 +381,16 @@
+             cat_tools = self._plugin_manager.get_tools_by_category(category)
+             for tool in cat_tools:
+                 cs = self._get_category_style(category)
++                # Rich Text, not a markup string: "[Utilities]" is literal text here and
++                # tool names/descriptions can never be misread as style tags.
++                title = Text()
++                title.append(f"[{category}]", style=cs)
++                title.append("  ")
++                title.append(tool.name, style="bold cyan")
+                 card = Horizontal(
+                     Vertical(
+-                        Static(
+-                            f"[{cs}][{category}][/{cs}]  "
+-                            f"[bold cyan]{tool.name}[/bold cyan]",
+-                            classes="tool-name"
+-                        ),
+-                        Static(tool.description, classes="tool-desc"),
++                        Static(title, classes="tool-name"),
++                        Static(Text(tool.description), classes="tool-desc"),
+                         classes="tool-info",
+                     ),
+                     Button("▸ INSTALL", id=f"tool-{tool.id}", classes="install-btn"),
+@@ -442,12 +457,13 @@
+         
+         # Built-in apps (always available)
+         builtin_apps = [
+-            ("📁 File Browser", "app-files", "File Browser"),
+-            ("🎵 Music Player", "app-music", "Music Player"),
+-            ("📞 Dialer", "app-dialer", "Dialer"),
+-            ("🎬 YTmp3", "app-ytmp3", "YTmp3"),
+-            ("🐙 GitHub", "app-github", "GitHub Repo Finder"),
+-            ("🌐 Browser", "app-browser", "Browser"),
++            ("\uf07b File Browser", "app-files", "File Browser"),
++            ("\uf001 Music Player", "app-music", "Music Player"),
++            ("\uf095 Dialer", "app-dialer", "Dialer"),
++            ("\u25b6 YTmp3", "app-ytmp3", "YTmp3"),
++            ("\uf0ac GitHub", "app-github", "GitHub Repo Finder"),
++            ("\uf0ac Browser", "app-browser", "Browser"),
++            ("\U000f09d1 Orion", "app-orion", "Orion"),
+         ]
+         
+         new_children = [
+@@ -476,28 +492,35 @@
+         tree.clear()
+         
+         # Tools
+-        tools_node = tree.root.add("📦 Tools", expand=True)
++        tools_node = tree.root.add("\uf1b2 Tools", expand=True)
+         for tool in self._plugin_manager.get_all_tools(include_disabled=True):
+-            status = "✅" if tool.enabled else "⭕"
++            status = "●" if tool.enabled else "○"
+             tools_node.add_leaf(f"{status} {tool.name} ({tool.metadata.category})", 
+                               data={"type": "tool", "id": tool.id})
+         
+         # Apps
+-        apps_node = tree.root.add("🚀 Apps", expand=True)
++        apps_node = tree.root.add("\uf11b Apps", expand=True)
+         for app in self._plugin_manager.get_all_apps(include_disabled=True):
+-            status = "✅" if app.enabled else "⭕"
++            status = "●" if app.enabled else "○"
+             apps_node.add_leaf(f"{status} {app.icon} {app.name}", 
+                               data={"type": "app", "id": app.id})
+         
+         # System Commands
+         sys_node = tree.root.add("⚙ System Commands", expand=True)
+         for cmd in self._plugin_manager.get_all_system_commands(include_disabled=True):
+-            status = "✅" if cmd.enabled else "⭕"
++            status = "●" if cmd.enabled else "○"
+             sys_node.add_leaf(f"{status} {cmd.name}", 
+                               data={"type": "system", "id": cmd.id})
+         
+         self._log_plugin("Plugin system loaded. Click items to toggle.")
+     
++    def show_tab(self, tab_id: str) -> None:
++        """Switch the main tab bar (used by the command palette so an action shows its output)."""
++        try:
++            self.screen_stack[0].query_one(TabbedContent).active = tab_id
++        except Exception:
++            pass
++
+     def _log_plugin(self, message: str):
+         log = self.query_one("#plugin-log", RichLog)
+         log.write(message)
+@@ -505,11 +528,12 @@
+     def set_theme(self, key: str):
+         """Set application theme."""
+         # Native Textual theme system -- restyles anything referencing
+-        # $primary/$background/etc. across all 8 registered themes,
+-        # including the ones with no hand-written per-screen CSS at all.
+-        if key in THEME_NAMES:
++        # $primary/$background/etc. across all registered themes (the 8 built-in
++        # ones plus "custom" when the Theme Customizer has made one).
++        known = key in THEME_NAMES or key in getattr(self, "available_themes", {})
++        if known:
+             self.theme = key
+-        
++
+         # Back-compat: the original screens (Dialer, Music Player, File
+         # Manager, Browser, YTmp3) key their dark/light colors off
+         # these classes directly.
+@@ -517,7 +541,7 @@
+             self.remove_class(f"theme-{k}")
+         if key in ("dark", "light"):
+             self.add_class(f"theme-{key}")
+-        
++
+         for screen in list(self.screen_stack):
+             try:
+                 for k in ["dark", "light"]:
+@@ -526,10 +550,16 @@
+                     screen.add_class(f"theme-{key}")
+             except Exception:
+                 pass
+-        
+-        self._config["theme"] = key
+-        save_config(self._config)
+-    
++
++        if known:
++            # Re-read the file first: other screens (Theme Customizer) write keys such
++            # as custom_colors, and saving our stale in-memory copy used to erase them.
++            cfg = load_config()
++            if cfg.get("theme") != key:
++                cfg["theme"] = key
++                save_config(cfg)
++            self._config = cfg
++
+     @work(thread=True)
+     def tick_sysinfo(self):
+         """Update system info periodically."""
+@@ -548,8 +578,8 @@
+             f"MEM  ▸ {self._cached_mem}\n\n"
+         )
+         try:
+-            self.call_from_thread(self.query_one("#sys-info", Static).update, text)
+-        except:
++            self.call_from_thread(self.screen_stack[0].query_one("#sys-info", Static).update, text)
++        except Exception:
+             pass
+         
+         # Alert pulse for low battery/high temp
+@@ -562,15 +592,19 @@
+                 temp = float(self._cached_batt.split('°C')[0].split("")[1].strip()) if "" in self._cached_batt else 0
+             except (ValueError, IndexError):
+                 temp = 0
++            def set_alert(on: bool):
++                try:
++                    box = self.screen_stack[0].query_one("#sys-info-box")
++                    self.call_from_thread(box.add_class if on else box.remove_class, "alert")
++                except Exception:
++                    pass  # main screen not available (shutting down)
++
+             if pct < 20 or temp >= 40:
+                 self._alert_blink = not self._alert_blink
+-                if self._alert_blink:
+-                    self.call_from_thread(self.query_one("#sys-info-box").add_class, "alert")
+-                else:
+-                    self.call_from_thread(self.query_one("#sys-info-box").remove_class, "alert")
++                set_alert(self._alert_blink)
+             else:
+-                self.call_from_thread(self.query_one("#sys-info-box").remove_class, "alert")
+-    
++                set_alert(False)
++
+     @work(thread=True)
+     def fetch_weather(self):
+         """Fetch weather information."""
+@@ -583,8 +617,8 @@
+         except (OSError, subprocess.SubprocessError):
+             weather = "Weather unavailable"
+         try:
+-            self.call_from_thread(self.query_one("#weather", Static).update, weather)
+-        except:
++            self.call_from_thread(self.screen_stack[0].query_one("#weather", Static).update, weather)
++        except Exception:
+             pass
+     
+     async def on_button_pressed(self, event: Button.Pressed):
+@@ -592,13 +626,13 @@
+         
+         # Home tab buttons
+         if bid == "update-btn":
+-            self.run_home_cmd(["pkg", "update", "-y"], "📦 Running update...")
++            self.run_home_cmd(["pkg", "update", "-y"], "\uf1b2 Running update...")
+         elif bid == "install-btn":
+             inp = self.query_one("#pkg-input", Input)
+             inp.display = True
+             inp.focus()
+         elif "recent-btn" in event.button.classes:
+-            self.run_home_shell(str(event.button.label))
++            self.run_home_shell(event.button.name or str(event.button.label))
+         elif bid.startswith("tool-"):
+             tool_id = bid[5:]
+             self.install_tool_by_id(tool_id)
+@@ -620,28 +654,37 @@
+             self.push_screen(RepoExploreScreen())
+         elif bid == "app-browser":
+             self.push_screen(BrowserScreen())
++        elif bid == "app-orion":
++            # Imported lazily so a problem inside the Orion module can never stop the
++            # whole dashboard from starting.
++            try:
++                from utils.apps.orion import OrionLaunchScreen
++                self.push_screen(OrionLaunchScreen())
++            except Exception as e:
++                self.notify(f"Orion could not be opened: {e}", severity="error")
+         elif bid == "plugin-reload-btn":
+             await self.reload_plugins()
+         elif bid == "plugin-config-btn":
+             self.show_plugin_config()
+     
+     def on_tree_node_selected(self, event):
+-        """Handle plugin tree selection."""
++        """Handle plugin tree selection (toggle a plugin on/off)."""
+         node_data = event.node.data
+         if node_data:
+-            plugin_type = node_data.get("type")
+             plugin_id = node_data.get("id")
+             plugin = self._plugin_manager.get_plugin(plugin_id)
+             if plugin:
+                 if plugin.enabled:
+                     self._plugin_manager.disable_plugin(plugin_id)
+-                    self._log_plugin(f"⭕ Disabled: {plugin.name}")
++                    self._log_plugin(f"○ Disabled: {plugin.name}")
+                 else:
+                     self._plugin_manager.enable_plugin(plugin_id)
+-                    self._log_plugin(f"✅ Enabled: {plugin.name}")
+-                # Refresh tree
+-                self.populate_plugins_tab()
+-    
++                    self._log_plugin(f"● Enabled: {plugin.name}")
++                self._save_plugin_state()
++                # Tools / System / Apps tabs list only enabled plugins -> rebuild them,
++                # otherwise a disabled tool stays visible until the next reload.
++                self.call_later(self.refresh_dynamic_tabs)
++
+     def on_input_submitted(self, event: Input.Submitted):
+         val = event.value.strip()
+         if not val:
+@@ -657,16 +700,15 @@
+             event.input.clear()
+     
+     # Tool installation
+-    @work(thread=True)
+     def install_tool_by_id(self, tool_id: str):
+-        """Install a tool by ID."""
++        """Install a tool by ID (called on the UI thread; install_tool is the worker)."""
+         tool = self._plugin_manager.get_tool(tool_id)
+         if not tool:
+             self._log_pkg(f"✗ Tool not found: {tool_id}")
+             return
+-        
++
+         self.install_tool(tool)
+-    
++
+     @work(thread=True)
+     def install_tool(self, tool: ToolPlugin):
+         """Install a tool plugin."""
+@@ -688,7 +730,8 @@
+                     shell=step.get('shell', True), 
+                     capture_output=True, 
+                     text=True, 
+-                    timeout=step.get('timeout', 30),
++                    timeout=step.get('timeout', DEFAULT_STEP_TIMEOUT),
++                    stdin=subprocess.DEVNULL,
+                     cwd=step.get('cwd'),
+                     env={**os.environ, **(step.get('env') or {})}
+                 )
+@@ -703,9 +746,9 @@
+         
+         # Verify installation
+         if tool.verify_command:
+-            w(f"\n🔍 Verifying installation...", "bold cyan")
++            w("\n\uf002 Verifying installation...", "bold cyan")
+             try:
+-                r = subprocess.run(tool.verify_command, shell=True, capture_output=True, text=True, timeout=10)
++                r = subprocess.run(tool.verify_command, shell=True, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+                 if r.returncode == 0:
+                     w(f"  ✓ Verified: {r.stdout.strip()}", "bold green")
+                 else:
+@@ -714,7 +757,7 @@
+                 w(f"  ⚠ Could not verify", "bold yellow")
+         
+         w("\n" + "─" * 36, "dim #1a1a3e")
+-        w(f"✅  {tool.name} installed!", "bold green")
++        w(f"✓  {tool.name} installed!", "bold green")
+         
+         if tool.metadata.post_install_message:
+             w(f"\n{tool.metadata.post_install_message}", "bold cyan")
+@@ -727,16 +770,15 @@
+             pass
+     
+     # System commands
+-    @work(thread=True)
+     def run_system_command_by_id(self, cmd_id: str):
+-        """Run a system command by ID."""
++        """Run a system command by ID (called on the UI thread; run_sys_cmd is the worker)."""
+         cmd = self._plugin_manager.get_system_command(cmd_id)
+         if not cmd:
+             self._log_sys(f"✗ Command not found: {cmd_id}")
+             return
+-        
++
+         self.run_sys_cmd(cmd)
+-    
++
+     @work(thread=True)
+     def run_sys_cmd(self, cmd: SystemCommandPlugin):
+         """Run a system command plugin."""
+@@ -775,7 +817,8 @@
+                 shell=True, 
+                 capture_output=True, 
+                 text=True, 
+-                timeout=cmd.timeout
++                timeout=cmd.timeout,
++                stdin=subprocess.DEVNULL
+             )
+             out = r.stdout.strip()
+             err = r.stderr.strip()
+@@ -860,14 +903,14 @@
+         log = self.query_one("#log-view", Log)
+         self.call_from_thread(log.write_line, msg)
+         try:
+-            r = subprocess.run(cmd, capture_output=True, text=True)
++            r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+         except (OSError, subprocess.SubprocessError) as exc:
+             self.call_from_thread(log.write_line, f"✗ {exc}")
+             return
+         for line in (r.stdout + r.stderr).splitlines():
+             self.call_from_thread(log.write_line, line)
+         if r.returncode == 0:
+-            self.call_from_thread(log.write_line, "✅ Done!")
++            self.call_from_thread(log.write_line, "✓ Done!")
+         else:
+             self.call_from_thread(log.write_line, f"✗ Exit code {r.returncode}")
+     
+@@ -876,7 +919,7 @@
+         log = self.query_one("#log-view", Log)
+         self.call_from_thread(log.write_line, f"$ {cmd}")
+         try:
+-            r = subprocess.run(cmd, shell=True, capture_output=True, text=True)
++            r = subprocess.run(cmd, shell=True, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+         except (OSError, subprocess.SubprocessError) as exc:
+             self.call_from_thread(log.write_line, f"✗ {exc}")
+             return
+@@ -892,21 +935,39 @@
+         self._plugin_manager.register_special_handler("speedtest", self._handle_speedtest)
+         self._plugin_manager.register_parser("json", self._parse_json)
+         self._plugin_manager.load_all_plugins()
+-        
+-        # Refresh tabs
++        self._apply_saved_plugin_state()
++
++        await self.refresh_dynamic_tabs()
++
++        self._log_plugin("✓ Plugins reloaded")
++
++    async def refresh_dynamic_tabs(self):
++        """Rebuild the Tools / System / Apps / Plugins tabs from the plugin manager."""
+         await self.populate_tools_tab()
+         await self.populate_system_tab()
+         await self.populate_apps_tab()
+         self.populate_plugins_tab()
+-        
+-        self._log_plugin("✅ Plugins reloaded")
+-    
++
++    def _apply_saved_plugin_state(self):
++        """Switch off the plugins the user disabled in an earlier session."""
++        for plugin_id in self._config.get("disabled_plugins", []):
++            if self._plugin_manager.get_plugin(plugin_id):
++                self._plugin_manager.disable_plugin(plugin_id)
++
++    def _save_plugin_state(self):
++        """Remember which plugins are switched off (the Plugins tab toggles used to reset on restart)."""
++        disabled = sorted(p.id for p in self._plugin_manager._plugins.values() if not p.enabled)
++        cfg = load_config()
++        cfg["disabled_plugins"] = disabled
++        save_config(cfg)
++        self._config = cfg
++
+     def show_plugin_config(self):
+         """Show plugin configuration."""
+         self._log_plugin("Plugin Configuration:")
+         self._log_plugin("─" * 40)
+         for plugin_id, plugin in self._plugin_manager._plugins.items():
+-            status = "✅" if plugin.enabled else "⭕"
++            status = "●" if plugin.enabled else "○"
+             self._log_plugin(f"{status} {plugin.name} ({plugin.metadata.plugin_type.value})")
+ 
+     def action_command_palette(self):
+@@ -919,11 +980,12 @@
+         from plugins.apps.themecustomizer import ThemeCustomizerScreen
+         self.push_screen(ThemeCustomizerScreen())
+ 
+-    def action_refresh_all(self):
+-        """Refresh all data."""
+-        self.update_metrics()
+-        self.load_details()
+-        self._log_plugin("🔄 All data refreshed")
++    async def action_refresh_all(self):
++        """Refresh all data (Ctrl+R): weather, battery/memory, and every plugin-built tab."""
++        self.fetch_weather()
++        self.tick_sysinfo()
++        await self.refresh_dynamic_tabs()
++        self._log_plugin("\uf021 All data refreshed")
+ 
+     def action_help(self):
+         """Show help/shortcuts."""
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/apps/commandpalette.py Termux-TUI/plugins/apps/commandpalette.py
+--- a/plugins/apps/commandpalette.py	2026-09-08 19:26:58.000000000 +0000
++++ b/plugins/apps/commandpalette.py	2026-10-11 12:54:53.500512628 +0000
+@@ -13,6 +13,7 @@
+ from textual.command import Provider, Hit, Hits, DiscoveryHit
+ 
+ from utils.themes import THEME_NAMES
++from utils.helpers import plain
+ 
+ 
+ class CommandPaletteScreen(Screen):
+@@ -103,6 +104,9 @@
+     
+     def _build_commands(self) -> None:
+         """Build list of all available commands."""
++        if self._plugin_manager is None:
++            # Opened from the Apps tab, which constructs screens with no arguments.
++            self._plugin_manager = getattr(self.app, "_plugin_manager", None)
+         if not self._plugin_manager:
+             return
+         
+@@ -210,15 +214,17 @@
+         list_view.clear()
+         
+         for cmd in self._filtered_commands:
++            # No id= here: list_view.clear() removes the old items asynchronously, so
++            # re-adding items with the same ids on the next keystroke raised DuplicateIds.
++            # Selection is index based, the ids were never read.
+             item = ListItem(
+                 Horizontal(
+                     Vertical(
+-                        Label(cmd["title"], classes="result-title"),
+-                        Label(cmd["description"], classes="result-desc"),
++                        Label(plain(cmd["title"]), classes="result-title"),
++                        Label(plain(cmd["description"]), classes="result-desc"),
+                     ),
+-                    Label(cmd["category"], classes="result-category"),
++                    Label(plain(cmd["category"]), classes="result-category"),
+                 ),
+-                id=cmd["id"]
+             )
+             list_view.append(item)
+         
+@@ -235,9 +241,19 @@
+         elif event.button.id == "palette-back-btn":
+             self.action_close()
+     
++    def on_input_submitted(self, event: Input.Submitted) -> None:
++        """Enter in the search box runs the highlighted command.
++
++        The Input widget consumes Enter itself, so the screen-level "enter" binding
++        never fired while typing.
++        """
++        if event.input.id == "palette-input":
++            self.action_execute()
++
+     def on_list_view_selected(self, event: ListView.Selected) -> None:
+-        """Handle selection."""
++        """Enter / click on an entry runs it."""
+         self._selected_index = self.query_one("#results-list", ListView).index
++        self.action_execute()
+ 
+     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
+         """Handle highlight (keyboard navigation)."""
+@@ -245,50 +261,65 @@
+     
+     def action_cursor_up(self) -> None:
+         list_view = self.query_one("#results-list", ListView)
+-        if list_view.index > 0:
++        if list_view.index is not None and list_view.index > 0:
+             list_view.index -= 1
+-    
++
+     def action_cursor_down(self) -> None:
+         list_view = self.query_one("#results-list", ListView)
+-        if list_view.index < len(self._filtered_commands) - 1:
++        if not self._filtered_commands:
++            return
++        if list_view.index is None:
++            list_view.index = 0
++        elif list_view.index < len(self._filtered_commands) - 1:
+             list_view.index += 1
+-    
++
+     def action_execute(self) -> None:
+         """Execute the selected command."""
+         if not self._filtered_commands:
+             return
+         
+-        cmd = self._filtered_commands[self._selected_index]
+-        self._execute_command(cmd)
++        idx = self._selected_index
++        if idx is None or not (0 <= idx < len(self._filtered_commands)):
++            idx = 0
++        self._execute_command(self._filtered_commands[idx])
+     
+     def _execute_command(self, cmd: dict) -> None:
+         """Execute a command."""
+         action = cmd["action"]
+         data = cmd["data"]
+-        
++        app = self.app
++
++        # Close the palette FIRST. Actions that open a screen push it onto the stack, so
++        # popping afterwards (the old order) removed the screen that had just been
++        # opened and left the palette showing.
++        app.pop_screen()
++
+         if action == "install_tool":
+-            self.app.install_tool_by_id(data)
++            app.show_tab("tab-tools")
++            app.notify(f"Installing {data} - progress is shown in the Tools tab")
++            app.install_tool_by_id(data)
+         elif action == "launch_app":
+-            self.app.launch_app_by_id(data)
++            app.launch_app_by_id(data)
+         elif action == "launch_builtin":
+             self._launch_builtin(data)
+         elif action == "run_system":
+-            self.app.run_system_command_by_id(data)
++            app.show_tab("tab-system")
++            app.run_system_command_by_id(data)
+         elif action == "set_theme":
+-            self.app.set_theme(data)
++            app.set_theme(data)
+         elif action == "refresh":
+-            self.app.update_metrics()
+-            self.app.load_details()
++            # update_metrics()/load_details() only exist on the System Dashboard screen,
++            # not on the App; the App's own refresh is action_refresh_all.
++            app.call_later(app.action_refresh_all)
+         elif action == "update":
+-            self.app.run_home_cmd(["pkg", "update", "-y"], "📦 Updating...")
++            app.show_tab("tab-home")
++            app.run_home_cmd(["pkg", "update", "-y"], "\uf1b2 Updating...")
+         elif action == "upgrade":
+-            self.app.run_home_cmd(["pkg", "upgrade", "-y"], "⬆ Upgrading...")
++            app.show_tab("tab-home")
++            app.run_home_cmd(["pkg", "upgrade", "-y"], "\u2b06 Upgrading...")
+         elif action == "weather":
+-            self.app.fetch_weather()
+-        
+-        # Close palette after execution
+-        self.app.pop_screen()
+-    
++            app.fetch_weather()
++
+     def _launch_builtin(self, app_id: str) -> None:
+         """Launch a built-in app."""
+         app_map = {
+@@ -315,9 +346,12 @@
+             }
+             module_name = module_map.get(screen_class_name)
+             if module_name:
+-                module = __import__(module_name, fromlist=[screen_class_name])
+-                screen_class = getattr(module, screen_class_name)
+-                self.app.push_screen(screen_class())
++                try:
++                    module = __import__(module_name, fromlist=[screen_class_name])
++                    screen_class = getattr(module, screen_class_name)
++                    self.app.push_screen(screen_class())
++                except Exception as e:
++                    self.app.notify(f"Could not open {screen_class_name}: {e}", severity="error")
+     
+     def action_close(self) -> None:
+         self.app.pop_screen()
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/apps/configeditor.py Termux-TUI/plugins/apps/configeditor.py
+--- a/plugins/apps/configeditor.py	2026-09-08 19:26:58.000000000 +0000
++++ b/plugins/apps/configeditor.py	2026-10-11 17:56:58.310840194 +0000
+@@ -64,6 +64,10 @@
+         color: $text-muted;
+     }
+     
++    #editor-input {
++        margin: 0 1;
++    }
++    
+     .toolbar-btn {
+         margin: 0 1;
+     }
+@@ -123,7 +127,9 @@
+         self._current_file = None
+         self._original_content = ""
+         self._modified = False
+-    
++        self._input_mode = "path"       # what the shared #editor-input is currently asking for: "path" | "search"
++        self._discard_armed = False     # first Back/Reload/switch with unsaved edits only warns
++
+     def compose(self) -> ComposeResult:
+         with Horizontal(classes="app-topbar"):
+             yield Button("← Back", id="configeditor-back-btn", classes="app-back-btn")
+@@ -132,12 +138,12 @@
+             yield Tree("⚙ Config Files", id="config-tree")
+             with Vertical(id="editor-pane"):
+                 with Horizontal(id="editor-toolbar"):
+-                    yield Static("📝 Config Editor", id="editor-title")
++                    yield Static("\uf044 Config Editor", id="editor-title")
+                 with Horizontal(id="editor-toolbar-actions"):
+-                    yield Button("💾 Save", id="save-btn", classes="toolbar-btn", variant="success")
+-                    yield Button("🔄 Reload", id="reload-btn", classes="toolbar-btn")
+-                    yield Button("📂 New File", id="new-btn", classes="toolbar-btn")
+-                    yield Button("🔍 Search", id="search-btn", classes="toolbar-btn")
++                    yield Button("\uf0c7 Save", id="save-btn", classes="toolbar-btn", variant="success")
++                    yield Button("\uf021 Reload", id="reload-btn", classes="toolbar-btn")
++                    yield Button("\uf07c New File", id="new-btn", classes="toolbar-btn")
++                    yield Button("\uf002 Search", id="search-btn", classes="toolbar-btn")
+                     yield Select([
+                         ("Auto-detect", "auto"),
+                         ("JSON", "json"),
+@@ -147,7 +153,8 @@
+                         ("Shell", "sh"),
+                         ("Plain Text", "text"),
+                     ], id="format-select", value="auto")
+-                yield TextArea.code_editor("", language="text", id="config-editor", theme="monokai")
++                yield Input(placeholder="", id="editor-input")
++                yield TextArea.code_editor("", language=None, id="config-editor", theme="monokai")
+                 yield Static("", id="editor-status")
+     
+     def on_mount(self) -> None:
+@@ -169,21 +176,108 @@
+         editor = self.query_one("#config-editor", TextArea)
+         editor.read_only = True
+         editor.placeholder = "Select a config file from the tree to edit..."
++        self.query_one("#editor-input", Input).display = False
+     
+     def _log(self, message: str) -> None:
+-        log = self.query_one("#config-editor", TextArea)
+-        # We'll use the status bar for messages
++        # Messages go to the status bar
+         status = self.query_one("#editor-status", Static)
+         status.update(message)
+     
+     def on_tree_node_selected(self, event: Tree.NodeSelected) -> None:
+         node_data = event.node.data
+-        if node_data and node_data.get("path") != "custom":
++        if not node_data:
++            return
++        if node_data.get("path") == "custom":
++            self._prompt("path", "Full path of the file to open (it is created if missing), then Enter")
++        elif self._confirm_discard():
+             self.load_config_file(node_data["path"], node_data["label"])
+-        elif node_data and node_data.get("path") == "custom":
+-            self.query_one("#editor-title", Static).update("📝 Config Editor - Enter path below")
+-            # Could add an input for custom path
+-    
++
++    # ---- shared input row (open custom file / new file / search) -------------------
++    def _prompt(self, mode: str, placeholder: str) -> None:
++        self._input_mode = mode
++        box = self.query_one("#editor-input", Input)
++        box.placeholder = placeholder
++        box.value = ""
++        box.display = True
++        box.focus()
++
++    def on_input_submitted(self, event: Input.Submitted) -> None:
++        if event.input.id != "editor-input":
++            return
++        value = event.value.strip()
++        if self._input_mode == "search":
++            if value:
++                self._search_next(value)
++            else:
++                event.input.display = False      # empty Enter closes the search box
++            return
++        event.input.display = False
++        event.input.value = ""
++        if value and self._confirm_discard():
++            self.load_config_file(value, os.path.basename(value) or value)
++
++    def _search_next(self, term: str) -> None:
++        """Select the next occurrence of `term` after the cursor (wraps to the top)."""
++        editor = self.query_one("#config-editor", TextArea)
++        text = editor.text
++        row, col = editor.cursor_location
++        lines = text.split("\n")
++        offset = sum(len(line) + 1 for line in lines[:row]) + col
++        idx = text.find(term, offset)
++        wrapped = False
++        if idx == -1:
++            idx = text.find(term, 0)
++            wrapped = True
++        if idx == -1:
++            self._log(f"✗ Not found: {term}")
++            return
++        r = text.count("\n", 0, idx)
++        c = idx - (text.rfind("\n", 0, idx) + 1)
++        editor.cursor_location = (r, c + len(term))
++        try:
++            from textual.widgets.text_area import Selection
++            editor.selection = Selection((r, c), (r, c + len(term)))
++        except Exception:
++            pass
++        self._log(f"Found at line {r + 1}" + (" (wrapped to top)" if wrapped else ""))
++
++    def _confirm_discard(self) -> bool:
++        """True when the editor contents may be thrown away: no unsaved edits, or asked twice."""
++        if not self._modified:
++            return True
++        if self._discard_armed:
++            self._discard_armed = False
++            return True
++        self._discard_armed = True
++        self._log("⚠ Unsaved changes! Repeat the action to discard them, or press Save first.")
++        return False
++
++    # ---- highlighting language ----------------------------------------------------
++    # TextArea only knows a handful of named languages and raises LanguageDoesNotExist for
++    # anything else ("sh", "ini", "text", "lua" ...). Map our format names onto what it
++    # supports and fall back to plain text (None) instead of failing.
++    _TEXTAREA_LANGUAGES = {
++        "json": "json", "yaml": "yaml", "toml": "toml", "py": "python", "js": "javascript",
++        "sh": "bash", "css": "css", "html": "html", "xml": "xml", "sql": "sql",
++    }
++
++    def _set_editor_language(self, editor: TextArea, fmt: str) -> None:
++        target = self._TEXTAREA_LANGUAGES.get(fmt)
++        available = getattr(editor, "available_languages", None)
++        if target is not None and available is not None and target not in available:
++            target = None
++        try:
++            editor.language = target
++        except Exception:
++            editor.language = None
++
++    def _effective_format(self) -> str:
++        """The format selected in the dropdown; 'auto' means: detect from the file name."""
++        fmt = self.query_one("#format-select", Select).value
++        if fmt == "auto" and self._current_file:
++            return self._detect_language(self._current_file)
++        return "text" if fmt == "auto" else fmt
++
+     def load_config_file(self, path: str, label: str) -> None:
+         """Load a configuration file."""
+         expanded_path = os.path.expanduser(path)
+@@ -191,8 +285,7 @@
+         if not os.path.exists(expanded_path):
+             # Offer to create
+             self._log(f"File doesn't exist: {expanded_path}")
+-            create = self.app.bell  # placeholder for confirmation
+-            # For now, just create empty
++            self.app.bell()  # audible hint that a new, empty file is being created
+             try:
+                 os.makedirs(os.path.dirname(expanded_path), exist_ok=True)
+                 with open(expanded_path, 'w') as f:
+@@ -224,7 +317,7 @@
+                 self._current_file = None
+                 self._original_content = None
+                 self._modified = False
+-                self.query_one("#editor-title", Static).update(f"📝 {label} (binary — read-only)")
++                self.query_one("#editor-title", Static).update(f"\uf044 {label} (binary — read-only)")
+                 self._update_status()
+                 return
+             
+@@ -238,16 +331,12 @@
+             editor.read_only = False
+             editor.text = content
+             
+-            # Auto-detect language
+-            format_select = self.query_one("#format-select", Select)
+-            if format_select.value == "auto":
+-                lang = self._detect_language(expanded_path)
+-                editor.language = lang
+-                format_select.value = lang
+-            else:
+-                editor.language = format_select.value
++            # Auto-detect language. The dropdown stays on "auto" (it used to be overwritten with the
++            # first file's language, so every later file kept that language and, for e.g. "lua" or
++            # "vim", Select.value= raised InvalidSelectValueError).
++            self._set_editor_language(editor, self._effective_format())
+             
+-            self.query_one("#editor-title", Static).update(f"📝 {label}")
++            self.query_one("#editor-title", Static).update(f"\uf044 {label}")
+             self._update_status()
+             
+         except Exception as e:
+@@ -276,13 +365,14 @@
+     def on_text_area_changed(self, event: TextArea.Changed) -> None:
+         if event.text_area.id == "config-editor":
+             self._modified = event.text_area.text != self._original_content
++            self._discard_armed = False
+             self._update_status()
+     
+     def on_select_changed(self, event: Select.Changed) -> None:
+-        if event.select.id == "format-select" and event.value != "auto":
++        if event.select.id == "format-select":
+             editor = self.query_one("#config-editor", TextArea)
+-            editor.language = event.value
+-    
++            self._set_editor_language(editor, self._effective_format())
++
+     def on_button_pressed(self, event: Button.Pressed) -> None:
+         bid = event.button.id
+         if bid == "configeditor-back-btn":
+@@ -306,8 +396,7 @@
+         content = editor.text
+         
+         # Validate based on format
+-        format_select = self.query_one("#format-select", Select)
+-        fmt = format_select.value
++        fmt = self._effective_format()
+         
+         if fmt == "json":
+             try:
+@@ -341,6 +430,7 @@
+             
+             self._original_content = content
+             self._modified = False
++            self._discard_armed = False
+             self._log(f"✓ Saved to {self._current_file} (backup: .bak)")
+             self._update_status()
+             
+@@ -349,20 +439,19 @@
+     
+     def reload_config(self) -> None:
+         """Reload the current configuration file."""
+-        if self._current_file:
++        if self._current_file and self._confirm_discard():
+             self.load_config_file(self._current_file, os.path.basename(self._current_file))
+     
+     def new_config(self) -> None:
+-        """Create a new config file."""
+-        # Could show a dialog to select template
+-        self._log("Select a template from the tree or enter a custom path")
+-    
++        """Create a new config file: ask for its path (missing files are created on open)."""
++        self._prompt("path", "Path of the new file (e.g. ~/.config/myapp.conf), then Enter")
++
+     def _update_status(self) -> None:
+         status = self.query_one("#editor-status", Static)
+         if self._current_file:
+             mod = " ●" if self._modified else ""
+             lines = len(self.query_one("#config-editor", TextArea).text.splitlines())
+-            status.update(f"📄 {os.path.basename(self._current_file)}{mod} | {lines} lines | {self._current_file}")
++            status.update(f"\uf15b {os.path.basename(self._current_file)}{mod} | {lines} lines | {self._current_file}")
+         else:
+             status.update("No file loaded")
+     
+@@ -373,14 +462,15 @@
+         self.reload_config()
+     
+     def action_search(self) -> None:
+-        # Could implement search in editor
+-        pass
+-    
++        if not self._current_file:
++            self._log("✗ Open a file first")
++            return
++        self._prompt("search", "Search text - Enter = next match, empty Enter = close")
++
+     def action_close(self) -> None:
+-        if self._modified:
+-            # Could show confirmation dialog
+-            pass
+-        self.app.pop_screen()
++        # Leaving used to discard unsaved edits silently.
++        if self._confirm_discard():
++            self.app.pop_screen()
+ 
+ 
+ def register_plugin():
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/apps/logviewer.py Termux-TUI/plugins/apps/logviewer.py
+--- a/plugins/apps/logviewer.py	2026-09-08 19:26:58.000000000 +0000
++++ b/plugins/apps/logviewer.py	2026-10-11 17:56:58.311980195 +0000
+@@ -13,6 +13,8 @@
+ import subprocess
+ import json
+ from datetime import datetime
++from rich.text import Text
++from utils.helpers import plain
+ 
+ # Termux's real prefix (e.g. /data/data/com.termux/files/usr) -- desktop-Linux
+ # paths like /var/log/syslog don't exist in this sandbox at all.
+@@ -98,6 +100,7 @@
+         self._filter_text = ""
+         self._lines = []
+         self._filtered_lines = []
++        self._input_mode = "filter"   # what #filter-input is asking for: "filter" | "path" | "goto"
+         self._custom_paths = []
+     
+     def compose(self) -> ComposeResult:
+@@ -105,7 +108,7 @@
+             yield Button("← Back", id="logview-back-btn", classes="app-back-btn")
+             yield Static("◈ LOG VIEWER ◈", classes="app-topbar-title")
+         with Horizontal():
+-            yield Tree("📁 Log Sources", id="log-tree")
++            yield Tree("\uf07b Log Sources", id="log-tree")
+             with Vertical():
+                 with Horizontal(id="filter-row"):
+                     yield Input(placeholder="Filter (regex)...", id="filter-input", classes="filter-input")
+@@ -117,9 +120,9 @@
+                         ("Last 500 lines", "tail500"),
+                     ], id="filter-preset", value="all")
+                 with Horizontal(id="logview-action-row"):
+-                    yield Button("🔄 Refresh", id="refresh-btn", variant="primary")
+-                    yield Button("📂 Open File", id="open-btn")
+-                    yield Button("💾 Save As", id="save-btn")
++                    yield Button("\uf021 Refresh", id="refresh-btn", variant="primary")
++                    yield Button("\uf07c Open File", id="open-btn")
++                    yield Button("\uf0c7 Save As", id="save-btn")
+                 yield Static("", id="log-stats")
+                 yield RichLog(id="log-content", markup=True, wrap=True)
+     
+@@ -132,7 +135,7 @@
+         for category, logs in self.LOG_SOURCES.items():
+             cat_node = tree.root.add(category, expand=True)
+             for path, label in logs:
+-                cat_node.add_leaf(f"📄 {label}", data={"path": path, "label": label})
++                cat_node.add_leaf(f"\uf15b {label}", data={"path": path, "label": label})
+         
+         # Add custom paths node
+         custom_node = tree.root.add("➕ Custom Paths", expand=True)
+@@ -146,26 +149,60 @@
+     
+     def _log(self, message: str) -> None:
+         log = self.query_one("#log-content", RichLog)
+-        log.write(message)
++        log.write(Text(message))
+     
+     def on_tree_node_selected(self, event: Tree.NodeSelected) -> None:
+         node_data = event.node.data
+         if node_data and node_data.get("path") != "custom":
+             self.load_log_file(node_data["path"], node_data["label"])
+         elif node_data and node_data.get("path") == "custom":
+-            self.query_one("#filter-input", Input).placeholder = "Enter full path to log file..."
+-            self.query_one("#filter-input", Input).focus()
+-    
++            self._prompt("path", "Enter full path to log file...")
++
++    # ---- the single input box has three jobs, tracked by an explicit mode ----------
++    # It used to guess from the typed text: anything starting with "/", "~" or "." was
++    # treated as a file path, so a regex filter such as ".*error" or "." failed with
++    # "File not found" instead of filtering.
++    def _prompt(self, mode: str, placeholder: str) -> None:
++        self._input_mode = mode
++        box = self.query_one("#filter-input", Input)
++        box.placeholder = placeholder
++        box.value = ""
++        box.focus()
++
++    def _end_prompt(self) -> None:
++        self._input_mode = "filter"
++        box = self.query_one("#filter-input", Input)
++        box.placeholder = "Filter (regex)..."
++
+     def on_input_submitted(self, event: Input.Submitted) -> None:
+-        if event.input.id == "filter-input":
+-            value = event.value.strip()
+-            if value.startswith("/") or value.startswith("~") or value.startswith("."):
+-                # It's a custom path
+-                self.load_log_file(value, os.path.basename(value))
+-            else:
+-                self._filter_text = value
+-                self._apply_filter()
+-    
++        if event.input.id != "filter-input":
++            return
++        value = event.value.strip()
++        mode = self._input_mode
++        if mode != "filter":
++            self._end_prompt()
++            event.input.value = ""
++            if not value:
++                return
++            if mode == "path":
++                self.load_log_file(value, os.path.basename(value) or value)
++            elif mode == "goto":
++                self._goto_line(value)
++            return
++        self._filter_text = value
++        self._apply_filter()
++
++    def _goto_line(self, text: str) -> None:
++        try:
++            n = int(text)
++        except ValueError:
++            self._log(f"✗ Not a line number: {text}")
++            return
++        shown = min(len(self._filtered_lines), 5000)
++        n = max(1, min(n, max(shown, 1)))
++        self.query_one("#log-content", RichLog).scroll_to(y=n - 1, animate=False)
++        self._log(f"→ line {n} of {shown} shown")
++
+     def on_select_changed(self, event: Select.Changed) -> None:
+         if event.select.id == "filter-preset":
+             self._apply_preset(event.value)
+@@ -178,8 +215,7 @@
+             if self._current_file:
+                 self.load_log_file(self._current_file, os.path.basename(self._current_file))
+         elif bid == "open-btn":
+-            self.query_one("#filter-input", Input).placeholder = "Enter full path to log file..."
+-            self.query_one("#filter-input", Input).focus()
++            self._prompt("path", "Enter full path to log file...")
+         elif bid == "save-btn":
+             self.save_log()
+     
+@@ -189,6 +225,12 @@
+         if not os.path.exists(expanded_path):
+             self._log(f"✗ File not found: {expanded_path}")
+             return
++        if os.path.isdir(expanded_path):
++            names = sorted(os.listdir(expanded_path))
++            self._log(f"✗ {expanded_path} is a directory - open one of its {len(names)} entries:")
++            for name in names[:30]:
++                self._log(f"    {name}")
++            return
+         
+         try:
+             # Get file size
+@@ -231,13 +273,7 @@
+         # Limit display to 5000 lines
+         display_lines = self._filtered_lines[-5000:]
+         for line in display_lines:
+-            # Highlight errors/warnings
+-            if "error" in line.lower() or "fail" in line.lower():
+-                log.write(f"[bold red]{line}[/bold red]")
+-            elif "warn" in line.lower():
+-                log.write(f"[bold yellow]{line}[/bold yellow]")
+-            else:
+-                log.write(line)
++            log.write(self._styled(line))
+         
+         self._update_stats()
+     
+@@ -265,20 +301,26 @@
+         log = self.query_one("#log-content", RichLog)
+         log.clear()
+         for line in self._filtered_lines:
+-            if "error" in line.lower() or "fail" in line.lower():
+-                log.write(f"[bold red]{line}[/bold red]")
+-            elif "warn" in line.lower():
+-                log.write(f"[bold yellow]{line}[/bold yellow]")
+-            else:
+-                log.write(line)
++            log.write(self._styled(line))
+         self._update_stats()
++
++    @staticmethod
++    def _styled(line: str) -> Text:
++        """Colour errors/warnings. Built as Text so brackets in a log line (e.g. "[/data/x]",
++        "[error]") are literal; as markup they raised MarkupError or silently vanished."""
++        low = line.lower()
++        if "error" in low or "fail" in low:
++            return Text(line, style="bold red")
++        if "warn" in low:
++            return Text(line, style="bold yellow")
++        return Text(line)
+     
+     def _update_stats(self, label: str = "") -> None:
+         stats = self.query_one("#log-stats", Static)
+         total = len(self._lines)
+         filtered = len(self._filtered_lines)
+         if label:
+-            stats.update(f"📄 {label} | Total: {total} lines | Showing: {filtered} lines")
++            stats.update(plain(f"\uf15b {label} | Total: {total} lines | Showing: {filtered} lines"))
+         else:
+             stats.update(f"Total: {total} lines | Showing: {filtered} lines")
+     
+@@ -293,7 +335,7 @@
+         try:
+             with open(filename, 'w') as f:
+                 f.write('\n'.join(self._filtered_lines))
+-            self._log(f"✓ Saved {len(self._filtered_lines)} lines to {filename}")
++            self._log(f"✓ Saved {len(self._filtered_lines)} lines to {os.path.abspath(filename)}")
+         except Exception as e:
+             self._log(f"✗ Save failed: {e}")
+     
+@@ -302,17 +344,21 @@
+             self.load_log_file(self._current_file, os.path.basename(self._current_file))
+     
+     def action_filter(self) -> None:
++        self._end_prompt()
+         self.query_one("#filter-input", Input).focus()
+     
+     def action_clear_filter(self) -> None:
++        self._end_prompt()
+         self._filter_text = ""
+         self.query_one("#filter-input", Input).value = ""
+         self.query_one("#filter-preset", Select).value = "all"
+         self._apply_filter()
+     
+     def action_goto_line(self) -> None:
+-        # Could implement a line number input dialog
+-        pass
++        if not self._filtered_lines:
++            self._log("✗ Open a log first")
++            return
++        self._prompt("goto", "Line number, then Enter...")
+     
+     def action_close(self) -> None:
+         self.app.pop_screen()
+@@ -327,7 +373,7 @@
+         name="Log Viewer",
+         description="View and filter system and application logs",
+         category="System",
+-        icon="📋",
++        icon="\uf0ea",
+         screen_class="plugins.apps.logviewer.LogViewerScreen",
+     )
+     return AppPlugin(metadata)
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/apps/netscan.py Termux-TUI/plugins/apps/netscan.py
+--- a/plugins/apps/netscan.py	2026-09-08 08:17:36.000000000 +0000
++++ b/plugins/apps/netscan.py	2026-10-11 17:56:58.313184580 +0000
+@@ -11,11 +11,57 @@
+ from textual import work
+ import subprocess
+ import socket
++from rich.text import Text
+ import ipaddress
++import re
++import os
+ import threading
+ import time
+ 
+ 
++def parse_ports(spec: str) -> list:
++    """"22,80,1000-1010" -> sorted unique port list (raises ValueError when invalid)."""
++    ports = []
++    for part in spec.split(","):
++        part = part.strip()
++        if not part:
++            continue
++        if "-" in part:
++            lo, hi = (int(x) for x in part.split("-", 1))
++            if lo > hi:
++                lo, hi = hi, lo
++            ports.extend(range(lo, hi + 1))
++        else:
++            ports.append(int(part))
++    if not ports or any(p < 1 or p > 65535 for p in ports):
++        raise ValueError("ports must be between 1 and 65535")
++    return sorted(set(ports))
++
++
++_RANGE_RE = re.compile(r"^(\d{1,3}\.\d{1,3}\.\d{1,3})\.(\d{1,3})-(?:\d{1,3}\.\d{1,3}\.\d{1,3}\.)?(\d{1,3})$")
++
++
++def expand_targets(target: str) -> list:
++    """Turn a target spec into a list of hosts.
++
++    Supported: CIDR (192.168.1.0/24), last-octet range (192.168.1.1-254, exactly what the
++    input's placeholder suggests), full range (192.168.1.1-192.168.1.254), a single
++    IP or hostname. The last-octet form used to produce "192.168.1.1.254".
++    """
++    target = target.strip()
++    if "/" in target:
++        return [str(ip) for ip in ipaddress.IPv4Network(target, strict=False).hosts()]
++    m = _RANGE_RE.match(target)
++    if m:
++        prefix, start, end = m.group(1), int(m.group(2)), int(m.group(3))
++        if start > 255 or end > 255:
++            raise ValueError("octets must be between 0 and 255")
++        if start > end:
++            start, end = end, start
++        return [f"{prefix}.{i}" for i in range(start, end + 1)]
++    return [target]   # single IP or hostname (hostnames may legitimately contain "-")
++
++
+ class NetworkScannerScreen(Screen):
+     """Network scanner screen."""
+     
+@@ -84,9 +130,9 @@
+                         ("Port Scan (SYN - needs root)", "syn"),
+                     ], id="mode-select", value="ping")
+                 with Horizontal(id="action-row"):
+-                    yield Button("🔍 Start Scan", id="scan-btn", variant="success")
++                    yield Button("\uf002 Start Scan", id="scan-btn", variant="success")
+                     yield Button("⏹ Stop", id="stop-btn", variant="error", disabled=True)
+-                    yield Button("💾 Export", id="export-btn", disabled=True)
++                    yield Button("\uf0c7 Export", id="export-btn", disabled=True)
+             yield DataTable(id="results-table", cursor_type="row")
+             yield RichLog(id="scan-log", markup=True)
+     
+@@ -122,10 +168,24 @@
+                                     return
+         except Exception:
+             pass
+-    
++        # Fallback: Android blocks `ip route` for apps. Asking the kernel which local address
++        # would be used to reach the internet needs no permission and sends no packets.
++        try:
++            probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
++            try:
++                probe.connect(("8.8.8.8", 80))
++                local_ip = probe.getsockname()[0]
++            finally:
++                probe.close()
++            net = ipaddress.IPv4Network(f"{local_ip}/24", strict=False)
++            self.query_one("#target-input", Input).value = str(net)
++            self._log(f"Auto-detected network: {net}")
++        except Exception:
++            self._log("Could not detect the local network - enter a target such as 192.168.1.0/24")
++
+     def _log(self, message: str) -> None:
+         log = self.query_one("#scan-log", RichLog)
+-        log.write(message)
++        log.write(Text(message))
+     
+     def on_button_pressed(self, event: Button.Pressed) -> None:
+         bid = event.button.id
+@@ -150,43 +210,26 @@
+             self._log("✗ Please enter a target network")
+             return
+         
+-        # Parse ports
++        # Parse ports (not needed for a plain ping sweep)
+         ports = []
+         try:
+-            for part in ports_str.split(','):
+-                part = part.strip()
+-                if '-' in part:
+-                    start, end = map(int, part.split('-'))
+-                    ports.extend(range(start, end + 1))
+-                else:
+-                    ports.append(int(part))
+-        except:
+-            self._log("✗ Invalid port specification")
++            if ports_str or mode != "ping":
++                ports = parse_ports(ports_str)
++        except ValueError as e:
++            self._log(f"✗ Invalid port specification: {e}")
+             return
+-        
++
+         # Parse target network
+         try:
+-            if '/' in target:
+-                network = ipaddress.IPv4Network(target, strict=False)
+-                ips = [str(ip) for ip in network.hosts()]
+-            elif '-' in target:
+-                base, range_part = target.split('-')
+-                base_parts = base.split('.')
+-                start = int(range_part.split('.')[-1]) if '.' in range_part else int(range_part)
+-                end = start
+-                if '.' in range_part:
+-                    base_ip = '.'.join(base_parts[:-1])
+-                    start = int(base_parts[-1])
+-                    end = int(range_part.split('.')[-1])
+-                else:
+-                    base_ip = base
+-                ips = [f"{base_ip}.{i}" for i in range(start, end + 1)]
+-            else:
+-                ips = [target]
++            ips = expand_targets(target)
+         except Exception as e:
+             self._log(f"✗ Invalid target: {e}")
+             return
+-        
++
++        if not ips:
++            self._log("✗ That target contains no hosts")
++            return
++
+         if len(ips) > 256:
+             self._log(f"⚠ Large scan ({len(ips)} IPs). This may take a while.")
+         
+@@ -217,7 +260,7 @@
+         elif mode == "syn":
+             self._syn_scan(ips, ports)
+         
+-        self.app.call_from_thread(self._scan_complete)
++        self._ui(self._scan_complete)
+     
+     def _ping_sweep(self, ips: list) -> None:
+         """Ping sweep - fast host discovery."""
+@@ -249,7 +292,7 @@
+                         "mac": ""
+                     }
+                     self._results.append(result)
+-                    self.app.call_from_thread(self._add_result, result)
++                    self._ui(self._add_result, result)
+     
+     def _tcp_scan(self, ips: list, ports: list) -> None:
+         """TCP connect scan."""
+@@ -287,41 +330,49 @@
+                         "mac": ""
+                     }
+                     self._results.append(result)
+-                    self.app.call_from_thread(self._add_result, result)
++                    self._ui(self._add_result, result)
+     
+     def _syn_scan(self, ips: list, ports: list) -> None:
+         """SYN scan using nmap if available."""
+-        self._log("SYN scan requires nmap and root privileges")
++        self._ui(self._log, "SYN scan requires nmap and root privileges")
+         try:
+             port_str = ",".join(map(str, ports))
+-            ip_str = " ".join(ips)
+-            cmd = ["nmap", "-sS", "-p", port_str, "--open", "-oG", "-", ip_str]
++            cmd = ["nmap", "-sS", "-p", port_str, "--open", "-oG", "-", *ips]
+             r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+-            # Parse nmap grepable output
+-            for line in r.stdout.split('\n'):
+-                if line.startswith("Host:"):
+-                    parts = line.split()
+-                    ip = parts[1]
+-                    hostname = parts[2] if len(parts) > 2 and parts[2] != "()" else ""
+-                    # Extract ports
+-                    ports_info = ""
+-                    for part in parts:
+-                        if "/open/" in part:
+-                            ports_info += part.split("/")[0] + ", "
+-                    result = {
+-                        "ip": ip,
+-                        "hostname": hostname.rstrip("()"),
+-                        "status": "Up",
+-                        "ports": ports_info.rstrip(", "),
+-                        "mac": ""
+-                    }
+-                    self._results.append(result)
+-                    self.app.call_from_thread(self._add_result, result)
++            # nmap -oG prints one "Host:" line for the status and another for the ports of
++            # the SAME host; merge them by IP (they used to become two table rows) and strip
++            # BOTH parentheses of the hostname (rstrip left a leading "(").
++            hosts = {}
++            for line in r.stdout.split("\n"):
++                if not line.startswith("Host:"):
++                    continue
++                parts = line.split()
++                if len(parts) < 2:
++                    continue
++                ip = parts[1]
++                hostname = parts[2].strip("()") if len(parts) > 2 else ""
++                entry = hosts.setdefault(ip, {"ip": ip, "hostname": "", "status": "Up", "ports": "", "mac": ""})
++                if hostname:
++                    entry["hostname"] = hostname
++                open_ports = [p.split("/")[0] for p in parts if "/open/" in p]
++                if open_ports:
++                    entry["ports"] = ", ".join(open_ports)
++            for result in hosts.values():
++                self._results.append(result)
++                self._ui(self._add_result, result)
+         except FileNotFoundError:
+-            self.app.call_from_thread(self._log, "✗ nmap not installed. Install with: pkg install nmap")
++            self._ui(self._log, "✗ nmap not installed. Install with: pkg install nmap")
+         except Exception as e:
+-            self.app.call_from_thread(self._log, f"✗ SYN scan error: {e}")
+-    
++            self._ui(self._log, f"✗ SYN scan error: {e}")
++
++    def _ui(self, fn, *args) -> None:
++        """Run fn(*args) on the UI thread. Scan threads keep running after Back is pressed;
++        updating a closed screen raised NoMatches inside the thread (traceback on the terminal)."""
++        try:
++            self.app.call_from_thread(fn, *args)
++        except Exception:
++            pass
++
+     def _get_hostname(self, ip: str) -> str:
+         """Get hostname for IP."""
+         try:
+@@ -355,11 +406,12 @@
+         try:
+             with open(filename, 'w') as f:
+                 json.dump(self._results, f, indent=2)
+-            self._log(f"✓ Results exported to {filename}")
++            self._log(f"✓ Results exported to {os.path.abspath(filename)}")
+         except Exception as e:
+             self._log(f"✗ Export failed: {e}")
+     
+     def action_close(self) -> None:
++        self._scanning = False   # let the scan threads wind down instead of updating a closed screen
+         self.app.pop_screen()
+ 
+ 
+@@ -372,7 +424,7 @@
+         name="Network Scanner",
+         description="Scan networks for hosts and open ports",
+         category="Network",
+-        icon="📡",
++        icon="\uf012",
+         screen_class="plugins.apps.netscan.NetworkScannerScreen",
+     )
+     return AppPlugin(metadata)
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/apps/pkgmanager.py Termux-TUI/plugins/apps/pkgmanager.py
+--- a/plugins/apps/pkgmanager.py	2026-09-08 08:17:36.000000000 +0000
++++ b/plugins/apps/pkgmanager.py	2026-10-11 17:56:58.314470087 +0000
+@@ -10,10 +10,56 @@
+ )
+ from textual.containers import Horizontal, Vertical, VerticalScroll
+ from textual import work
++import contextlib
++import re
+ import subprocess
+ import json
+ import threading
+ import time
++from rich.text import Text
++from plugins.base import DEFAULT_STEP_TIMEOUT
++
++
++_ARCHES = {"aarch64", "arm", "i686", "x86_64", "all"}
++_APT_HEADER = re.compile(r"^([A-Za-z0-9][A-Za-z0-9+.\-]*)/(\S+)\s+(\S+)(.*)$")
++
++
++def parse_apt_search(text: str) -> list:
++    """Parse `pkg search` (= apt search) output into package dicts.
++
++    The real format is TWO lines per package:
++        aapt/stable 13.0.0.6-23 aarch64 [installed]
++          Android Asset Packaging Tool
++    The old parser assumed one line ("name/suite version description"): the Description
++    column showed the architecture, and every description line that contained a "/"
++    (e.g. "TCP/IP") became a bogus package row.
++    """
++    packages = []
++    last = None
++    for raw in text.splitlines():
++        if not raw.strip():
++            continue
++        if raw[0] in " \t":                      # indented = description of the previous package
++            if last is not None:
++                last["description"] = f"{last['description']} {raw.strip()}".strip()
++            continue
++        m = _APT_HEADER.match(raw)
++        if not m:
++            continue                              # "Sorting...", "Full Text Search..." ...
++        name, _suite, version, rest = m.groups()
++        rest = rest.strip()
++        tokens = rest.split(None, 1)
++        arch = ""
++        if tokens and tokens[0] in _ARCHES:
++            arch, rest = tokens[0], (tokens[1] if len(tokens) > 1 else "")
++        flags = rest if rest.startswith("[") else ""
++        description = "" if (arch or flags) else rest   # one-line style: text after the version
++        last = {
++            "name": name, "version": version, "description": description, "size": "",
++            "installed": "[installed" in flags, "upgradable": "upgradable" in flags,
++        }
++        packages.append(last)
++    return packages
+ 
+ 
+ class PackageManagerScreen(Screen):
+@@ -71,7 +117,10 @@
+         self._packages = []
+         self._filtered = []
+         self._installed = set()
++        self._upgradable = set()
+         self._loading = False
++        self._op_lock = threading.Lock()      # one pkg/dpkg operation at a time (dpkg holds a lock)
++        self._pending_remove = None            # (package, time) of the first Remove press
+     
+     def compose(self) -> ComposeResult:
+         with Horizontal(classes="app-topbar"):
+@@ -80,10 +129,10 @@
+         with Vertical():
+             with Vertical(id="pkg-toolbar"):
+                 with Horizontal(classes="pkg-toolbar-row"):
+-                    yield Button("🔄 Update Lists", id="update-lists-btn", classes="toolbar-btn", variant="primary")
++                    yield Button("\uf021 Update Lists", id="update-lists-btn", classes="toolbar-btn", variant="primary")
+                     yield Button("⬆ Upgrade All", id="upgrade-btn", classes="toolbar-btn", variant="success")
+-                    yield Button("📦 Install", id="install-btn", classes="toolbar-btn", disabled=True)
+-                    yield Button("🗑 Remove", id="remove-btn", classes="toolbar-btn", variant="error", disabled=True)
++                    yield Button("\uf1b2 Install", id="install-btn", classes="toolbar-btn", disabled=True)
++                    yield Button("\uf1f8 Remove", id="remove-btn", classes="toolbar-btn", variant="error", disabled=True)
+                     yield Button("ℹ Info", id="info-btn", classes="toolbar-btn", disabled=True)
+                 with Horizontal(classes="pkg-toolbar-row"):
+                     yield Input(placeholder="Search packages...", id="search-input")
+@@ -107,106 +156,116 @@
+     
+     def _log(self, message: str) -> None:
+         log = self.query_one("#pkg-log", RichLog)
+-        log.write(message)
++        log.write(Text(str(message)))      # apt output often contains [..]; markup would eat or reject it
+     
+     @work(thread=True)
+     def load_packages(self) -> None:
+         """Load package lists."""
+         self._loading = True
+         try:
+-            # Get installed packages
+-            r = subprocess.run(['pkg', 'list-installed'], capture_output=True, text=True, timeout=30)
+-            for line in r.stdout.split('\n'):
+-                if line and not line.startswith('Listing...'):
+-                    parts = line.split()
+-                    if parts:
+-                        self._installed.add(parts[0])
+-            
+-            # Get all available packages
+-            r = subprocess.run(['pkg', 'search', '.'], capture_output=True, text=True, timeout=60)
+-            self._packages = []
+-            for line in r.stdout.split('\n'):
+-                if '/' in line and not line.startswith('Listing...'):
+-                    # Format: package/stable 1.0 description
+-                    parts = line.split(None, 2)
+-                    if len(parts) >= 2:
+-                        pkg_name = parts[0].split('/')[0]
+-                        version = parts[1]
+-                        desc = parts[2] if len(parts) > 2 else ""
+-                        self._packages.append({
+-                            "name": pkg_name,
+-                            "version": version,
+-                            "installed": pkg_name in self._installed,
+-                            "description": desc,
+-                            "size": "",
+-                        })
+-            
+-            # Get package sizes for installed
++            installed = set()
++            r = subprocess.run(['pkg', 'list-installed'], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
++            for line in r.stdout.splitlines():
++                if line.strip() and not line.startswith('Listing'):
++                    # "name/stable,now 1.0 aarch64 [installed]" -> "name". The "/stable,now" suffix
++                    # used to stay in the set, so no package ever matched and everything
++                    # was shown as "Available".
++                    installed.add(line.split()[0].split('/')[0])
++
++            upgradable = set()
++            try:
++                r = subprocess.run(['apt', 'list', '--upgradable'], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
++                for line in r.stdout.splitlines():
++                    if '/' in line and not line.startswith('Listing'):
++                        upgradable.add(line.split('/')[0].strip())
++            except Exception:
++                pass    # the Upgradable filter simply stays empty
++
++            r = subprocess.run(['pkg', 'search', '.'], capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
++            packages = parse_apt_search(r.stdout)
++            for p in packages:
++                p["installed"] = p["installed"] or p["name"] in installed
++                p["upgradable"] = p["upgradable"] or p["name"] in upgradable
++
++            self._installed = installed
++            self._upgradable = upgradable
++            self._packages = packages
+             self._load_package_sizes()
+-            
++
+             self.app.call_from_thread(self._apply_filters)
+             self.app.call_from_thread(self._update_table)
+-            self.app.call_from_thread(self._log, f"✓ Loaded {len(self._packages)} packages ({len(self._installed)} installed)")
+-            
++            self.app.call_from_thread(self._log, f"✓ Loaded {len(self._packages)} packages ({len(self._installed)} installed, {len(self._upgradable)} upgradable)")
++
+         except Exception as e:
+             self.app.call_from_thread(self._log, f"✗ Error loading packages: {e}")
+         finally:
+             self._loading = False
+-    
++
+     def _load_package_sizes(self) -> None:
+-        """Load package sizes."""
++        """Load package sizes (dpkg reports KiB)."""
+         try:
+-            r = subprocess.run(['dpkg-query', '-W', '-f=${Package}\\t${Installed-Size}\\n'], 
+-                             capture_output=True, text=True, timeout=10)
++            r = subprocess.run(['dpkg-query', '-W', '-f=${Package}\\t${Installed-Size}\\n'],
++                               capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
++            by_name = {p['name']: p for p in self._packages}
+             for line in r.stdout.split('\n'):
+-                if '\t' in line:
+-                    pkg, size = line.split('\t')
+-                    for p in self._packages:
+-                        if p['name'] == pkg:
+-                            p['size'] = f"{int(size)//1024} MB" if size.isdigit() else size
+-                            break
+-        except:
++                pkg, _, size = line.partition('\t')
++                if pkg in by_name and size.strip().isdigit():
++                    kb = int(size)
++                    by_name[pkg]['size'] = f"{kb} KB" if kb < 1024 else f"{kb / 1024:.1f} MB"
++        except Exception:
+             pass
+-    
++
+     def _apply_filters(self) -> None:
+         """Apply search and filter."""
+         search = self.query_one("#search-input", Input).value.lower().strip()
+         filter_val = self.query_one("#filter-select", Select).value
+-        
++
+         self._filtered = []
+         for pkg in self._packages:
+             # Search filter
+             if search and search not in pkg['name'].lower() and search not in pkg['description'].lower():
+                 continue
+-            
++
+             # Status filter
+             if filter_val == "installed" and not pkg['installed']:
+                 continue
+             elif filter_val == "not_installed" and pkg['installed']:
+                 continue
+-            elif filter_val == "upgradable":
+-                # Would need to check for upgrades
+-                continue
+-            
++            elif filter_val == "upgradable" and not pkg['upgradable']:
++                continue   # this branch used to `continue` for EVERY package -> always empty
++
+             self._filtered.append(pkg)
+-    
++
+     def _update_table(self) -> None:
+         table = self.query_one("#pkg-table", DataTable)
+         table.clear()
+-        
++
+         for pkg in self._filtered[:500]:  # Limit display
+-            status = "✓ Installed" if pkg['installed'] else "○ Available"
+-            style = "green" if pkg['installed'] else "dim"
++            if pkg['upgradable']:
++                status = Text("⬆ Upgradable", style="yellow")
++            elif pkg['installed']:
++                status = Text("✓ Installed", style="green")
++            else:
++                status = Text("○ Available", style="dim")
++            # Text cells: descriptions/names must not be parsed as markup
+             table.add_row(
+-                pkg['name'],
+-                pkg['version'],
++                Text(pkg['name']),
++                Text(pkg['version']),
+                 status,
+-                pkg['description'][:60],
+-                pkg['size']
++                Text(pkg['description'][:60]),
++                Text(pkg['size']),
+             )
+-        
++
+         self._update_button_states()
+-    
++
++    def _refresh_view(self) -> None:
++        self._apply_filters()
++        self._update_table()
++
++    def _set_action_buttons(self, disabled: bool) -> None:
++        for bid in ("#install-btn", "#remove-btn", "#info-btn"):
++            self.query_one(bid, Button).disabled = disabled
++
+     def _update_button_states(self) -> None:
+         table = self.query_one("#pkg-table", DataTable)
+         has_selection = table.cursor_row >= 0 and table.cursor_row < len(self._filtered)
+@@ -251,94 +310,101 @@
+         if bid == "install-btn":
+             self.install_package(pkg_name)
+         elif bid == "remove-btn":
+-            self.remove_package(pkg_name)
++            if self._confirm_remove(pkg_name):
++                self.remove_package(pkg_name)
+         elif bid == "info-btn":
+             self.show_package_info(pkg_name)
+     
+-    @work(thread=True)
+-    def update_package_lists(self) -> None:
+-        """Update package lists."""
+-        self._log("Updating package lists...")
++    def _run_pkg_command(self, args, timeout, ok_msg, fail_msg, on_success=None) -> bool:
++        """Run `args` in THIS worker thread, stream the output into the log, report the result.
++
++        Only one operation runs at a time (two parallel `pkg` calls fight over dpkg's lock).
++        """
++        if not self._op_lock.acquire(blocking=False):
++            self.app.call_from_thread(self._log, "⚠ Another package operation is still running")
++            return False
+         try:
+-            r = subprocess.run(['pkg', 'update', '-y'], capture_output=True, text=True, timeout=120)
++            r = subprocess.run(args, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+             for line in r.stdout.split('\n'):
+                 if line.strip():
+                     self.app.call_from_thread(self._log, line)
+             if r.returncode == 0:
+-                self.app.call_from_thread(self._log, "✓ Package lists updated")
+-                self.load_packages()
+-            else:
+-                self.app.call_from_thread(self._log, f"✗ Update failed: {r.stderr}")
++                self.app.call_from_thread(self._log, ok_msg)
++                if on_success:
++                    on_success()
++                return True
++            self.app.call_from_thread(self._log, f"{fail_msg}: {r.stderr.strip()}")
+         except Exception as e:
+             self.app.call_from_thread(self._log, f"✗ Error: {e}")
+-    
++        finally:
++            self._op_lock.release()
++        return False
++
++    # NOTE: the first _log() / button change of these workers used to run directly in the worker
++    # thread and load_packages() (another worker) was started from inside a worker thread; both
++    # must go through call_from_thread.
++    @work(thread=True)
++    def update_package_lists(self) -> None:
++        """Update package lists."""
++        self.app.call_from_thread(self._log, "Updating package lists...")
++        self._run_pkg_command(
++            ['pkg', 'update', '-y'], 900, "✓ Package lists updated", "✗ Update failed",
++            on_success=lambda: self.app.call_from_thread(self.load_packages),
++        )
++
+     @work(thread=True)
+     def upgrade_all(self) -> None:
+         """Upgrade all packages."""
+-        self._log("Upgrading all packages...")
+-        try:
+-            r = subprocess.run(['pkg', 'upgrade', '-y'], capture_output=True, text=True, timeout=300)
+-            for line in r.stdout.split('\n'):
+-                if line.strip():
+-                    self.app.call_from_thread(self._log, line)
+-            if r.returncode == 0:
+-                self.app.call_from_thread(self._log, "✓ Upgrade complete")
+-                self.load_packages()
+-            else:
+-                self.app.call_from_thread(self._log, f"✗ Upgrade failed: {r.stderr}")
+-        except Exception as e:
+-            self.app.call_from_thread(self._log, f"✗ Error: {e}")
+-    
++        self.app.call_from_thread(self._log, "Upgrading all packages...")
++        self._run_pkg_command(
++            ['pkg', 'upgrade', '-y'], DEFAULT_STEP_TIMEOUT, "✓ Upgrade complete", "✗ Upgrade failed",
++            on_success=lambda: self.app.call_from_thread(self.load_packages),
++        )
++
+     @work(thread=True)
+     def install_package(self, pkg_name: str) -> None:
+         """Install a package."""
+-        self._log(f"Installing {pkg_name}...")
+-        self.query_one("#install-btn", Button).disabled = True
++        self.app.call_from_thread(self._log, f"Installing {pkg_name}...")
++        self.app.call_from_thread(self._set_action_buttons, True)
++
++        def done():
++            self._installed.add(pkg_name)
++            for p in self._packages:        # the table status is read from these dicts
++                if p['name'] == pkg_name:
++                    p['installed'], p['upgradable'] = True, False
++            self.app.call_from_thread(self._refresh_view)
++
+         try:
+-            r = subprocess.run(['pkg', 'install', pkg_name, '-y'], capture_output=True, text=True, timeout=300)
+-            for line in r.stdout.split('\n'):
+-                if line.strip():
+-                    self.app.call_from_thread(self._log, line)
+-            if r.returncode == 0:
+-                self.app.call_from_thread(self._log, f"✓ {pkg_name} installed")
+-                self._installed.add(pkg_name)
+-                self.app.call_from_thread(self._apply_filters)
+-                self.app.call_from_thread(self._update_table)
+-            else:
+-                self.app.call_from_thread(self._log, f"✗ Install failed: {r.stderr}")
+-        except Exception as e:
+-            self.app.call_from_thread(self._log, f"✗ Error: {e}")
++            self._run_pkg_command(['pkg', 'install', pkg_name, '-y'], DEFAULT_STEP_TIMEOUT,
++                                  f"✓ {pkg_name} installed", "✗ Install failed", on_success=done)
+         finally:
+             self.app.call_from_thread(self._update_button_states)
+-    
++
+     @work(thread=True)
+     def remove_package(self, pkg_name: str) -> None:
+         """Remove a package."""
+-        self._log(f"Removing {pkg_name}...")
+-        self.query_one("#remove-btn", Button).disabled = True
++        self.app.call_from_thread(self._log, f"Removing {pkg_name}...")
++        self.app.call_from_thread(self._set_action_buttons, True)
++
++        def done():
++            self._installed.discard(pkg_name)
++            for p in self._packages:
++                if p['name'] == pkg_name:
++                    p['installed'], p['upgradable'] = False, False
++            self.app.call_from_thread(self._refresh_view)
++
+         try:
+-            r = subprocess.run(['pkg', 'uninstall', pkg_name, '-y'], capture_output=True, text=True, timeout=120)
+-            for line in r.stdout.split('\n'):
+-                if line.strip():
+-                    self.app.call_from_thread(self._log, line)
+-            if r.returncode == 0:
+-                self.app.call_from_thread(self._log, f"✓ {pkg_name} removed")
+-                self._installed.discard(pkg_name)
+-                self.app.call_from_thread(self._apply_filters)
+-                self.app.call_from_thread(self._update_table)
+-            else:
+-                self.app.call_from_thread(self._log, f"✗ Remove failed: {r.stderr}")
+-        except Exception as e:
+-            self.app.call_from_thread(self._log, f"✗ Error: {e}")
++            self._run_pkg_command(['pkg', 'uninstall', pkg_name, '-y'], 900,
++                                  f"✓ {pkg_name} removed", "✗ Remove failed", on_success=done)
+         finally:
+             self.app.call_from_thread(self._update_button_states)
+-    
++
+     @work(thread=True)
+     def show_package_info(self, pkg_name: str) -> None:
+         """Show package information."""
+-        self._log(f"Fetching info for {pkg_name}...")
++        self.app.call_from_thread(self._log, f"Fetching info for {pkg_name}...")
+         try:
+-            r = subprocess.run(['pkg', 'show', pkg_name], capture_output=True, text=True, timeout=30)
++            r = subprocess.run(['pkg', 'show', pkg_name], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+             if r.returncode == 0:
+                 for line in r.stdout.split('\n'):
+                     if line.strip():
+@@ -347,7 +413,19 @@
+                 self.app.call_from_thread(self._log, f"✗ {r.stderr}")
+         except Exception as e:
+             self.app.call_from_thread(self._log, f"✗ Error: {e}")
+-    
++
++    def _confirm_remove(self, pkg_name: str) -> bool:
++        """Uninstalling needs two presses within 5 s. The `r` key (and a stray click, with the
++        first row selected by default) used to remove the highlighted package immediately."""
++        now = time.monotonic()
++        pending = self._pending_remove
++        if pending and pending[0] == pkg_name and now - pending[1] <= 5:
++            self._pending_remove = None
++            return True
++        self._pending_remove = (pkg_name, now)
++        self._log(f"⚠ Press Remove again within 5 s to uninstall {pkg_name}")
++        return False
++
+     def action_install(self) -> None:
+         table = self.query_one("#pkg-table", DataTable)
+         if table.cursor_row >= 0 and table.cursor_row < len(self._filtered):
+@@ -356,7 +434,9 @@
+     def action_remove(self) -> None:
+         table = self.query_one("#pkg-table", DataTable)
+         if table.cursor_row >= 0 and table.cursor_row < len(self._filtered):
+-            self.remove_package(self._filtered[table.cursor_row]['name'])
++            name = self._filtered[table.cursor_row]['name']
++            if self._confirm_remove(name):
++                self.remove_package(name)
+     
+     def action_update(self) -> None:
+         self.update_package_lists()
+@@ -377,7 +457,7 @@
+         name="Package Manager",
+         description="Visual package manager for Termux",
+         category="System",
+-        icon="📦",
++        icon="\uf1b2",
+         screen_class="plugins.apps.pkgmanager.PackageManagerScreen",
+     )
+     return AppPlugin(metadata)
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/apps/procman.py Termux-TUI/plugins/apps/procman.py
+--- a/plugins/apps/procman.py	2026-09-08 08:17:36.000000000 +0000
++++ b/plugins/apps/procman.py	2026-10-11 17:56:58.315346178 +0000
+@@ -13,6 +13,8 @@
+ import json
+ import os
+ import signal
++import time
++from rich.text import Text
+ 
+ 
+ class ProcessManagerScreen(Screen):
+@@ -30,7 +32,9 @@
+     }
+     
+     #proc-table > .datatable--cursor {
+-        background: $panel;
++        background: $primary 40%;
++        color: $text;
++        text-style: bold;
+     }
+     
+     #search-input {
+@@ -69,6 +73,7 @@
+         self._processes = []
+         self._filtered_processes = []
+         self._search_term = ""
++        self._pending_kill = None     # (pid, time) of the first Kill press
+     
+     def compose(self) -> ComposeResult:
+         with Horizontal(classes="app-topbar"):
+@@ -76,9 +81,9 @@
+             yield Static("◈ PROCESS MANAGER ◈", classes="app-topbar-title")
+         with Vertical():
+             with Horizontal(id="action-row"):
+-                yield Button("🔄 Refresh", id="refresh-btn", classes="action-btn", variant="primary")
++                yield Button("\uf021 Refresh", id="refresh-btn", classes="action-btn", variant="primary")
+                 yield Button("⛔ Kill", id="kill-btn", classes="action-btn", variant="error")
+-                yield Button("📋 Details", id="details-btn", classes="action-btn")
++                yield Button("\uf0ea Details", id="details-btn", classes="action-btn")
+                 yield Input(placeholder="Search processes...", id="search-input")
+             yield DataTable(id="proc-table", cursor_type="row")
+             yield RichLog(id="proc-log", markup=True)
+@@ -94,10 +99,11 @@
+         """Refresh the process list."""
+         try:
+             # Use ps to get process list
+-            r = subprocess.run(
+-                ["ps", "-eo", "pid,user,pcpu,pmem,comm,args", "--sort=-pcpu"],
+-                capture_output=True, text=True, timeout=10
+-            )
++            cmd = ["ps", "-eo", "pid,user,pcpu,pmem,comm,args", "--sort=-pcpu"]
++            r = subprocess.run(cmd, capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
++            if r.returncode != 0:
++                # toybox/busybox ps does not know --sort: retry without it (sorted below)
++                r = subprocess.run(cmd[:-1], capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
+ 
+             if r.returncode != 0:
+                 self.app.call_from_thread(
+@@ -136,6 +142,7 @@
+                     skipped += 1
+                     continue
+ 
++            processes.sort(key=lambda p: p["cpu"], reverse=True)
+             self._processes = processes
+             self._apply_filter()
+             self.app.call_from_thread(self._update_table)
+@@ -161,19 +168,20 @@
+         table = self.query_one("#proc-table", DataTable)
+         table.clear()
+         for proc in self._filtered_processes:
++            # Text cells: a command line such as "find [/sdcard]" must not be parsed as markup
+             table.add_row(
+-                str(proc["pid"]),
+-                proc["user"],
+-                f"{proc['cpu']:.1f}",
+-                f"{proc['mem']:.1f}",
+-                proc["display_cmd"],
++                Text(str(proc["pid"])),
++                Text(proc["user"]),
++                Text(f"{proc['cpu']:.1f}"),
++                Text(f"{proc['mem']:.1f}"),
++                Text(proc["display_cmd"]),
+                 key=str(proc["pid"])
+             )
+         self._log(f"Showing {len(self._filtered_processes)} processes")
+     
+     def _log(self, message: str) -> None:
+         log = self.query_one("#proc-log", RichLog)
+-        log.write(message)
++        log.write(Text(str(message)))
+     
+     def on_input_submitted(self, event: Input.Submitted) -> None:
+         if event.input.id == "search-input":
+@@ -197,20 +205,41 @@
+     
+     def action_kill_process(self) -> None:
+         table = self.query_one("#proc-table", DataTable)
+-        if table.cursor_row >= 0 and table.cursor_row < len(self._filtered_processes):
+-            proc = self._filtered_processes[table.cursor_row]
+-            pid = proc["pid"]
+-            try:
+-                os.kill(pid, signal.SIGTERM)
+-                self._log(f"✓ Sent SIGTERM to PID {pid} ({proc['comm']})")
+-                self.refresh_processes()
+-            except ProcessLookupError:
+-                self._log(f"✗ Process {pid} not found")
+-            except PermissionError:
+-                self._log(f"✗ Permission denied for PID {pid}")
+-            except Exception as e:
+-                self._log(f"✗ Error killing process: {e}")
+-    
++        if not (0 <= table.cursor_row < len(self._filtered_processes)):
++            return
++        proc = self._filtered_processes[table.cursor_row]
++        pid = proc["pid"]
++
++        # SIGTERM to ourselves (or to the shell that owns this session) just looks like the app
++        # crashing. The cursor starts on row 0 -- often exactly one of these.
++        if pid in (os.getpid(), os.getppid()):
++            self._log(f"✗ Refusing to kill PID {pid} ({proc['comm']}): that is this dashboard / its shell")
++            return
++
++        # Two presses within 5 s (the `k` key used to kill the highlighted row at once)
++        now = time.monotonic()
++        pending = self._pending_kill
++        if not (pending and pending[0] == pid and now - pending[1] <= 5):
++            self._pending_kill = (pid, now)
++            self._log(f"⚠ Press Kill again within 5 s to send SIGTERM to PID {pid} ({proc['comm']})")
++            return
++        self._pending_kill = None
++
++        try:
++            os.kill(pid, signal.SIGTERM)
++            self._log(f"✓ Sent SIGTERM to PID {pid} ({proc['comm']})")
++            self.refresh_processes()
++        except ProcessLookupError:
++            self._log(f"✗ Process {pid} not found")
++        except PermissionError:
++            self._log(f"✗ Permission denied for PID {pid}")
++        except Exception as e:
++            self._log(f"✗ Error killing process: {e}")
++
++    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
++        """Enter on a row shows its details (this is what the Shortcuts screen documents)."""
++        self.action_show_details()
++
+     def action_show_details(self) -> None:
+         table = self.query_one("#proc-table", DataTable)
+         if table.cursor_row >= 0 and table.cursor_row < len(self._filtered_processes):
+@@ -231,8 +260,8 @@
+                 for line in status.split('\n')[:20]:
+                     if line.strip():
+                         self._log(f"  {line}")
+-            except:
+-                pass
++            except OSError as e:
++                self._log(f"  (/proc details unavailable: {e.strerror or e})")
+     
+     def action_search(self) -> None:
+         self.query_one("#search-input", Input).focus()
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/apps/shortcuts.py Termux-TUI/plugins/apps/shortcuts.py
+--- a/plugins/apps/shortcuts.py	2026-09-08 08:17:36.000000000 +0000
++++ b/plugins/apps/shortcuts.py	2026-10-11 17:53:56.081290277 +0000
+@@ -9,6 +9,7 @@
+ )
+ from textual.containers import Horizontal, HorizontalScroll, Vertical, VerticalScroll
+ from textual import work
++from rich.text import Text
+ 
+ 
+ class ShortcutsScreen(Screen):
+@@ -44,12 +45,12 @@
+     # Keyboard shortcuts organized by category
+     SHORTCUTS = {
+         "Global": [
+-            ("Ctrl+C", "Quit application"),
+-            ("Ctrl+Q", "Quit application (alternative)"),
+-            ("Esc", "Close current screen/dialog"),
+-            ("F1", "Show help"),
++            ("Ctrl+Q", "Quit application"),
+             ("Ctrl+P", "Command palette"),
+-            ("Ctrl+T", "Theme switcher"),
++            ("Ctrl+T", "Theme customizer"),
++            ("Ctrl+R", "Refresh all data (weather, battery, tabs)"),
++            ("F1", "Show this shortcuts screen"),
++            ("Esc", "Close the current plugin screen"),
+         ],
+         "Navigation": [
+             ("Tab", "Next focusable element"),
+@@ -61,9 +62,8 @@
+             ("PgUp/PgDn", "Page up/down"),
+         ],
+         "Tabs": [
+-            ("Ctrl+1-9", "Switch to tab 1-9"),
+-            ("Ctrl+Tab", "Next tab"),
+-            ("Ctrl+Shift+Tab", "Previous tab"),
++            ("Click a tab title", "Switch tab"),
++            ("←/→", "Switch tab while the tab bar is focused"),
+         ],
+         "Home Tab": [
+             ("Enter (on pkg-input)", "Install package"),
+@@ -82,7 +82,7 @@
+         ],
+         "Process Manager": [
+             ("R", "Refresh process list"),
+-            ("K", "Kill selected process"),
++            ("K", "Kill selected process (press twice to confirm)"),
+             ("S", "Search/filter"),
+             ("Enter", "Show process details"),
+         ],
+@@ -95,31 +95,32 @@
+             ("R", "Reload current log"),
+             ("F", "Focus filter input"),
+             ("C", "Clear filter"),
+-            ("G", "Go to line (planned)"),
++            ("G", "Go to line"),
+         ],
+         "Config Editor": [
+             ("Ctrl+S", "Save config"),
+             ("Ctrl+R", "Reload config"),
++            ("Esc / Back", "Close (asks twice if there are unsaved changes)"),
+         ],
+         "System Dashboard": [
+             ("R", "Refresh all metrics"),
+         ],
+         "Package Manager": [
+             ("I", "Install selected package"),
+-            ("R", "Remove selected package"),
++            ("R", "Remove selected package (press twice to confirm)"),
+             ("U", "Update package lists"),
+             ("S", "Focus search"),
+         ],
+         "Music Player": [
+-            ("Space/Enter", "Play/Pause"),
+-            ("←/→", "Previous/Next track"),
+-            ("S", "Search songs"),
++            ("Click play / prev / next", "Play-pause, previous, next track"),
++            ("Search box", "Type to filter songs"),
++            ("≡ button", "Music settings (folders, play mode)"),
+         ],
+         "File Browser": [
+-            ("Enter (on dir)", "Enter directory"),
+-            ("Enter (on file)", "View file"),
+-            ("Backspace/↑", "Go up"),
+-            ("Type path + Enter", "Jump to path"),
++            ("Enter / click on a folder", "Open the folder"),
++            ("Enter / click on a file", "View the file"),
++            ("Up button", "Go to the parent folder"),
++            ("Path box + Enter", "Jump to a path"),
+         ],
+     }
+     
+@@ -167,7 +168,7 @@
+         
+         for sc in self._all_shortcuts:
+             if self._current_category == "All" or sc["category"] == self._current_category:
+-                table.add_row(sc["category"], sc["key"], sc["description"])
++                table.add_row(Text(sc["category"]), Text(sc["key"]), Text(sc["description"]))
+     
+     def on_button_pressed(self, event: Button.Pressed) -> None:
+         bid = event.button.id
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/apps/sysdashboard.py Termux-TUI/plugins/apps/sysdashboard.py
+--- a/plugins/apps/sysdashboard.py	2026-09-08 08:17:36.000000000 +0000
++++ b/plugins/apps/sysdashboard.py	2026-10-11 17:56:58.316747853 +0000
+@@ -6,7 +6,8 @@
+ from textual.app import ComposeResult
+ from textual.screen import Screen
+ from textual.widgets import (
+-    Header, Footer, Button, Static, RichLog, DataTable, ProgressBar
++    Header, Footer, Button, Static, RichLog, DataTable, ProgressBar,
++    TabbedContent, TabPane,
+ )
+ from textual.containers import Horizontal, Vertical, Grid
+ from textual import work
+@@ -89,37 +90,37 @@
+             with Grid(id="metrics-grid"):
+                 # CPU
+                 with Vertical(classes="metric-card"):
+-                    yield Static("🖥 CPU", classes="metric-title")
++                    yield Static("\uf108 CPU", classes="metric-title")
+                     yield Static("0%", id="cpu-value", classes="metric-value")
+                     yield ProgressBar(id="cpu-bar", classes="metric-bar", show_eta=False)
+                 
+                 # Memory
+                 with Vertical(classes="metric-card"):
+-                    yield Static("🧠 Memory", classes="metric-title")
++                    yield Static("\uf2db Memory", classes="metric-title")
+                     yield Static("0/0 GB", id="mem-value", classes="metric-value")
+                     yield ProgressBar(id="mem-bar", classes="metric-bar", show_eta=False)
+                 
+                 # Battery
+                 with Vertical(classes="metric-card"):
+-                    yield Static("🔋 Battery", classes="metric-title")
++                    yield Static("\uf240 Battery", classes="metric-title")
+                     yield Static("N/A", id="batt-value", classes="metric-value")
+                     yield ProgressBar(id="batt-bar", classes="metric-bar", show_eta=False)
+                 
+                 # Temperature
+                 with Vertical(classes="metric-card"):
+-                    yield Static("🌡 Temp", classes="metric-title")
++                    yield Static("\uf2c7 Temp", classes="metric-title")
+                     yield Static("N/A", id="temp-value", classes="metric-value")
+                     yield ProgressBar(id="temp-bar", classes="metric-bar", show_eta=False)
+                 
+                 # Storage
+                 with Vertical(classes="metric-card"):
+-                    yield Static("💾 Storage", classes="metric-title")
++                    yield Static("\uf0c7 Storage", classes="metric-title")
+                     yield Static("0/0 GB", id="storage-value", classes="metric-value")
+                     yield ProgressBar(id="storage-bar", classes="metric-bar", show_eta=False)
+                 
+                 # Network
+                 with Vertical(classes="metric-card"):
+-                    yield Static("📡 Network", classes="metric-title")
++                    yield Static("\uf012 Network", classes="metric-title")
+                     yield Static("↑0 ↓0 KB/s", id="net-value", classes="metric-value")
+                     yield Static("", id="net-bar", classes="metric-bar")
+                 
+@@ -136,20 +137,20 @@
+                     yield Static("", id="uptime-bar", classes="metric-bar")
+             
+             with TabbedContent(id="detail-tabs"):
+-                with TabPane("📊 Overview", id="tab-overview"):
++                with TabPane("\uf080 Overview", id="tab-overview"):
+                     yield RichLog(id="overview-log", markup=True)
+                 with TabPane("⚙ Processes", id="tab-procs"):
+                     yield DataTable(id="procs-table", cursor_type="row")
+-                with TabPane("🌐 Network", id="tab-net"):
++                with TabPane("\uf0ac Network", id="tab-net"):
+                     yield RichLog(id="net-log", markup=True)
+-                with TabPane("💾 Disks", id="tab-disks"):
++                with TabPane("\uf0c7 Disks", id="tab-disks"):
+                     yield RichLog(id="disk-log", markup=True)
+-                with TabPane("📋 Logs", id="tab-logs"):
++                with TabPane("\uf0ea Logs", id="tab-logs"):
+                     yield RichLog(id="sys-log", markup=True)
+             
+             with Horizontal(id="action-row"):
+-                yield Button("🔄 Refresh All", id="refresh-all", variant="primary")
+-                yield Button("📊 Export JSON", id="export-btn")
++                yield Button("\uf021 Refresh All", id="refresh-all", variant="primary")
++                yield Button("\uf080 Export JSON", id="export-btn")
+     
+     def on_mount(self) -> None:
+         # Setup process table
+@@ -339,11 +340,13 @@
+             return "Unknown"
+     
+     def _update_cpu(self, percent: float) -> None:
++        self._metrics["cpu_percent"] = round(percent, 1)
+         self.query_one("#cpu-value", Static).update(f"{percent:.1f}%")
+         bar = self.query_one("#cpu-bar", ProgressBar)
+         bar.update(total=100, progress=percent)
+     
+     def _update_memory(self, info: dict) -> None:
++        self._metrics["memory"] = dict(info)
+         self.query_one("#mem-value", Static).update(f"{info['used']:.1f}/{info['total']:.1f} GB ({info['percent']:.0f}%)")
+         bar = self.query_one("#mem-bar", ProgressBar)
+         bar.update(total=100, progress=info['percent'])
+@@ -353,24 +356,29 @@
+         status = info['status']
+         temp = info['temperature']
+         suffix = " ⚡" if status == "CHARGING" else ""
++        self._metrics["battery"] = {"percentage": pct, "status": status, "temperature_c": temp}
+         self.query_one("#batt-value", Static).update(f"{pct}%{suffix}  {temp}°C")
+         bar = self.query_one("#batt-bar", ProgressBar)
+         bar.update(total=100, progress=pct)
+     
+     def _update_temperature(self, temp: float) -> None:
++        self._metrics["temperature_c"] = round(temp, 1)
+         self.query_one("#temp-value", Static).update(f"{temp:.1f}°C")
+         bar = self.query_one("#temp-bar", ProgressBar)
+         bar.update(total=100, progress=min(temp, 100))
+     
+     def _update_storage(self, info: dict) -> None:
++        self._metrics["storage"] = dict(info)
+         self.query_one("#storage-value", Static).update(f"{info['used']}/{info['total']} ({info['percent']}%)")
+         bar = self.query_one("#storage-bar", ProgressBar)
+         bar.update(total=100, progress=float(info['percent']))
+     
+     def _update_network(self, speed: dict) -> None:
++        self._metrics["network_kb_per_s"] = dict(speed)
+         self.query_one("#net-value", Static).update(f"↑{speed['tx']:.0f} KB/s ↓{speed['rx']:.0f} KB/s")
+     
+     def _update_load(self, load: tuple) -> None:
++        self._metrics["load_average"] = list(load)
+         self.query_one("#load-value", Static).update(f"{load[0]:.2f} {load[1]:.2f} {load[2]:.2f}")
+         # Use 1-min load as percentage of CPU cores
+         try:
+@@ -381,6 +389,7 @@
+             pass
+     
+     def _update_uptime(self, uptime: str) -> None:
++        self._metrics["uptime"] = uptime
+         self.query_one("#uptime-value", Static).update(uptime)
+     
+     def load_details(self) -> None:
+@@ -475,13 +484,15 @@
+                     lines.append(f"  {line.strip()}")
+             
+             lines.append("")
+-            lines.append("[bold cyan]Routing Table[/bold cyan]", "─" * 40)
++            lines.append("[bold cyan]Routing Table[/bold cyan]")
++            lines.append("─" * 40)
+             r = subprocess.run(['ip', 'route'], capture_output=True, text=True, timeout=5)
+             for line in r.stdout.split('\n')[:10]:
+                 lines.append(f"  {line.strip()}")
+             
+             lines.append("")
+-            lines.append("[bold cyan]Listening Ports[/bold cyan]", "─" * 40)
++            lines.append("[bold cyan]Listening Ports[/bold cyan]")
++            lines.append("─" * 40)
+             r = subprocess.run(['ss', '-tln'], capture_output=True, text=True, timeout=5)
+             for line in r.stdout.split('\n')[:15]:
+                 lines.append(f"  {line.strip()}")
+@@ -506,7 +517,8 @@
+                 lines.append(f"  {line.strip()}")
+             
+             lines.append("")
+-            lines.append("[bold cyan]Mount Points[/bold cyan]", "─" * 40)
++            lines.append("[bold cyan]Mount Points[/bold cyan]")
++            lines.append("─" * 40)
+             r = subprocess.run(['mount'], capture_output=True, text=True, timeout=5)
+             for line in r.stdout.split('\n')[:15]:
+                 lines.append(f"  {line.strip()}")
+@@ -570,7 +582,7 @@
+         try:
+             with open(filename, 'w') as f:
+                 json.dump(data, f, indent=2)
+-            self._log_error(f"✓ Exported to {filename}")
++            self._log_error(f"✓ Exported to {os.path.abspath(filename)}")
+         except Exception as e:
+             self._log_error(f"✗ Export failed: {e}")
+     
+@@ -591,7 +603,7 @@
+         name="System Dashboard",
+         description="Real-time system monitoring dashboard",
+         category="System",
+-        icon="📊",
++        icon="\uf080",
+         screen_class="plugins.apps.sysdashboard.SystemDashboardScreen",
+     )
+     return AppPlugin(metadata)
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/apps/themecustomizer.py Termux-TUI/plugins/apps/themecustomizer.py
+--- a/plugins/apps/themecustomizer.py	2026-09-08 08:17:36.000000000 +0000
++++ b/plugins/apps/themecustomizer.py	2026-10-11 17:56:58.318260846 +0000
+@@ -11,7 +11,32 @@
+ from textual import work
+ import json
+ import os
++import re
++from rich.text import Text
+ from utils.helpers import load_config, save_config
++from utils.themes import THEMES, THEME_COLOR_KEYS, CUSTOM_THEME_NAME, build_custom_theme, theme_colors
++
++_HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
++
++
++def normalize_color(value) -> "str | None":
++    """'#rrggbb' for a colour Textual understands (hex or a CSS name), else None.
++
++    Typed text used to be pasted straight into Rich markup tags, so a stray "[" or "/" in a
++    colour field could break the preview; only validated hex strings are ever used now.
++    """
++    value = (value or "").strip()
++    if _HEX.match(value):
++        if len(value) == 4:                      # "#abc" -> "#aabbcc"
++            value = "#" + "".join(ch * 2 for ch in value[1:])
++        return value.lower()
++    if not value or value.startswith("$"):       # "$panel"-style variables are not colours
++        return None
++    try:
++        from textual.color import Color
++        return Color.parse(value).hex
++    except Exception:
++        return None
+ 
+ 
+ class ThemeCustomizerScreen(Screen):
+@@ -68,186 +93,83 @@
+         width: 20;
+         color: #00ffff;
+     }
++    
++    #import-path {
++        margin: 0 1;
++    }
+     """
+     
+     BINDINGS = [
+         ("escape", "close", "Close"),
+     ]
+     
+-    # Built-in theme presets
++    # Presets are DERIVED from the real Theme objects (utils/themes.py). This used to be a second
++    # hand-written copy with different colours (e.g. "dark": primary #c9b8f0 here, but #5b8dd9 in
++    # the theme the app really applies), so the preview never matched the result.
+     PRESETS = {
+-        "jarvis": {
+-            "name": "Jarvis (Default)",
+-            "colors": {
+-                "primary": "#00ffff",
+-                "secondary": "#00ff41",
+-                "background": "$panel",
+-                "surface": "#050510",
+-                "border": "#1a1a3e",
+-                "text": "#00ffff",
+-                "text_dim": "#444466",
+-                "success": "#00ff41",
+-                "warning": "#ffaa00",
+-                "error": "#ff0000",
+-            }
+-        },
+-        "dark": {
+-            "name": "Dark",
+-            "colors": {
+-                "primary": "#c9b8f0",
+-                "secondary": "#7ec8e3",
+-                "background": "#111116",
+-                "surface": "#18181f",
+-                "border": "#2a2a3a",
+-                "text": "#c9b8f0",
+-                "text_dim": "#555570",
+-                "success": "#7ec8e3",
+-                "warning": "#ccaa00",
+-                "error": "#cc3333",
+-            }
+-        },
+-        "light": {
+-            "name": "Light",
+-            "colors": {
+-                "primary": "#1a1a99",
+-                "secondary": "#116622",
+-                "background": "#f0f0f5",
+-                "surface": "#ffffff",
+-                "border": "#ccccdd",
+-                "text": "#1a1a99",
+-                "text_dim": "#888899",
+-                "success": "#228833",
+-                "warning": "#b39800",
+-                "error": "#cc0000",
+-            }
+-        },
+-        "dracula": {
+-            "name": "Dracula",
+-            "colors": {
+-                "primary": "#bd93f9",
+-                "secondary": "#50fa7b",
+-                "background": "#282a36",
+-                "surface": "#44475a",
+-                "border": "#6272a4",
+-                "text": "#f8f8f2",
+-                "text_dim": "#6272a4",
+-                "success": "#50fa7b",
+-                "warning": "#ffb86c",
+-                "error": "#ff5555",
+-            }
+-        },
+-        "nord": {
+-            "name": "Nord",
+-            "colors": {
+-                "primary": "#88c0d0",
+-                "secondary": "#a3be8c",
+-                "background": "#2e3440",
+-                "surface": "#3b4252",
+-                "border": "#4c566a",
+-                "text": "#eceff4",
+-                "text_dim": "#4c566a",
+-                "success": "#a3be8c",
+-                "warning": "#ebcb8b",
+-                "error": "#bf616a",
+-            }
+-        },
+-        "solarized-dark": {
+-            "name": "Solarized Dark",
+-            "colors": {
+-                "primary": "#268bd2",
+-                "secondary": "#859900",
+-                "background": "#002b36",
+-                "surface": "#073642",
+-                "border": "#586e75",
+-                "text": "#839496",
+-                "text_dim": "#586e75",
+-                "success": "#859900",
+-                "warning": "#b58900",
+-                "error": "#dc322f",
+-            }
+-        },
+-        "gruvbox": {
+-            "name": "Gruvbox",
+-            "colors": {
+-                "primary": "#83a598",
+-                "secondary": "#b8bb26",
+-                "background": "#282828",
+-                "surface": "#3c3836",
+-                "border": "#504945",
+-                "text": "#ebdbb2",
+-                "text_dim": "#928374",
+-                "success": "#b8bb26",
+-                "warning": "#fabd2f",
+-                "error": "#fb4934",
+-            }
+-        },
+-        "monokai": {
+-            "name": "Monokai",
+-            "colors": {
+-                "primary": "#a6e22e",
+-                "secondary": "#66d9ef",
+-                "background": "#272822",
+-                "surface": "#3e3d32",
+-                "border": "#75715e",
+-                "text": "#f8f8f2",
+-                "text_dim": "#75715e",
+-                "success": "#a6e22e",
+-                "warning": "#e6db74",
+-                "error": "#f92672",
+-            }
+-        },
++        t.name: {
++            "name": t.name.replace("-", " ").title() + (" (Default)" if t.name == "jarvis" else ""),
++            "colors": theme_colors(t),
++        }
++        for t in THEMES
+     }
+-    
++
+     def __init__(self):
+         super().__init__()
+         self._current_preset = "jarvis"
+-        self._custom_colors = {}
+-    
++        self._custom_colors = {}      # only colours that DIFFER from the current preset
++
+     def compose(self) -> ComposeResult:
+         with Horizontal(classes="app-topbar"):
+             yield Button("← Back", id="theme-back-btn", classes="app-back-btn")
+             yield Static("◈ THEME CUSTOMIZER ◈", classes="app-topbar-title")
+         with Vertical():
+             with Horizontal(id="theme-toolbar"):
+-                yield Button("💾 Save Theme", id="save-btn", variant="success")
+-                yield Button("🔄 Reset", id="reset-btn")
+-                yield Button("📥 Export", id="export-btn")
+-                yield Button("📤 Import", id="import-btn")
+-            
++                yield Button("\uf0c7 Save Theme", id="save-btn", variant="success")
++                yield Button("\uf021 Reset", id="reset-btn")
++                yield Button("\uf019 Export", id="export-btn")
++                yield Button("\uf093 Import", id="import-btn")
++            yield Input(placeholder="Path of an exported theme .json, then Enter", id="import-path")
++
+             with VerticalScroll():
+-                yield Static("🎨 Theme Presets", classes="tool-category")
++                yield Static("\uf1fc Theme Presets", classes="tool-category")
+                 with Grid(id="preset-grid"):
+                     for preset_id, preset in self.PRESETS.items():
+                         active = " active" if preset_id == self._current_preset else ""
+-                        yield Button(preset["name"], id=f"preset-{preset_id}", 
+-                                   classes=f"preset-btn{active}")
+-                
+-                yield Static("🎨 Custom Colors", classes="tool-category")
++                        yield Button(preset["name"], id=f"preset-{preset_id}",
++                                     classes=f"preset-btn{active}")
++
++                yield Static("\uf1fc Custom Colors", classes="tool-category")
+                 with Vertical(id="color-pickers"):
+-                    for color_key in ["primary", "secondary", "background", "surface", "border", "text", "text_dim", "success", "warning", "error"]:
++                    base = self.PRESETS[self._current_preset]["colors"]
++                    for color_key in THEME_COLOR_KEYS:
+                         with Horizontal(classes="color-row"):
+                             yield Static(f"{color_key}:", classes="color-label")
+-                            yield Input(
+-                                placeholder=f"#{self.PRESETS[self._current_preset]['colors'][color_key].lstrip('#')}",
+-                                id=f"color-{color_key}",
+-                                value=self.PRESETS[self._current_preset]['colors'][color_key]
+-                            )
+-                
+-                yield Static("📝 Live Preview", classes="tool-category")
++                            yield Input(placeholder=base[color_key], id=f"color-{color_key}",
++                                        value=base[color_key])
++
++                yield Static("\uf044 Live Preview", classes="tool-category")
+                 yield RichLog(id="theme-preview", markup=True, wrap=True)
+-    
++
+     def on_mount(self) -> None:
++        self.query_one("#import-path", Input).display = False
+         self._load_current_theme()
+         self._update_preview()
+-    
++
+     def _load_current_theme(self) -> None:
+-        """Load current theme from config."""
++        """Show the theme that is active right now (the colour boxes used to keep the Jarvis values)."""
+         config = load_config()
+         theme = config.get("theme", "jarvis")
+-        if theme in self.PRESETS:
++        custom = config.get("custom_colors")
++        if theme == CUSTOM_THEME_NAME and isinstance(custom, dict) and custom:
++            base = config.get("custom_base", "jarvis")
++            self._current_preset = base if base in self.PRESETS else "jarvis"
++            self._fill_inputs({**self.PRESETS[self._current_preset]["colors"], **custom})
++        elif theme in self.PRESETS:
+             self._current_preset = theme
+-            self._update_preset_buttons()
+-    
++            self._fill_inputs(self.PRESETS[theme]["colors"])
++        self._update_preset_buttons()
++
+     def _update_preset_buttons(self) -> None:
+         """Update preset button states."""
+         for preset_id in self.PRESETS:
+@@ -257,33 +179,46 @@
+                     btn.add_class("active")
+                 else:
+                     btn.remove_class("active")
+-            except:
++            except Exception:
+                 pass
+-    
++
++    def _effective_colors(self) -> dict:
++        """Preset colours with the (valid) typed overrides applied."""
++        colors = dict(self.PRESETS[self._current_preset]["colors"])
++        for key, raw in self._custom_colors.items():
++            ok = normalize_color(raw)
++            if ok:
++                colors[key] = ok
++        return colors
++
++    def _status(self, message: str, style: str = "") -> None:
++        self.query_one("#theme-preview", RichLog).write(Text(message, style=style))
++
+     def _update_preview(self) -> None:
+-        """Update the live preview."""
++        """Update the live preview (it ignored the typed colours before)."""
+         log = self.query_one("#theme-preview", RichLog)
+         log.clear()
+-        
+-        colors = self.PRESETS[self._current_preset]["colors"]
+-        
+-        log.write(f"[bold {colors['primary']}]Theme: {self.PRESETS[self._current_preset]['name']}[/bold {colors['primary']}]")
+-        log.write("")
+-        log.write(f"[{colors['primary']}]████████ Primary[/{colors['primary']}]")
+-        log.write(f"[{colors['secondary']}]████████ Secondary[/{colors['secondary']}]")
+-        log.write(f"[{colors['success']}]████████ Success[/{colors['success']}]")
+-        log.write(f"[{colors['warning']}]████████ Warning[/{colors['warning']}]")
+-        log.write(f"[{colors['error']}]████████ Error[/{colors['error']}]")
+-        log.write("")
+-        log.write(f"[bold]Background:[/bold] {colors['background']}")
+-        log.write(f"[bold]Surface:[/bold] {colors['surface']}")
+-        log.write(f"[bold]Border:[/bold] {colors['border']}")
+-        log.write(f"[bold]Text:[/bold] {colors['text']}")
+-        log.write(f"[bold]Dim Text:[/bold] {colors['text_dim']}")
+-    
++
++        colors = self._effective_colors()
++        name = self.PRESETS[self._current_preset]["name"]
++        if self._custom_colors:
++            name += " + custom colours"
++
++        log.write(Text(f"Theme: {name}", style=f"bold {colors['primary']}"))
++        log.write(Text(""))
++        for label, key in (("Primary", "primary"), ("Secondary", "secondary"), ("Accent", "accent"),
++                           ("Success", "success"), ("Warning", "warning"), ("Error", "error")):
++            log.write(Text(f"████████ {label}  {colors[key]}", style=colors[key]))
++        log.write(Text(""))
++        for label, key in (("background", "background"), ("surface", "surface"), ("panel", "panel")):
++            log.write(Text(f" Text on the {label} colour ", style=f"{colors['foreground']} on {colors[key]}"))
++        for key, raw in self._custom_colors.items():
++            if not normalize_color(raw):
++                log.write(Text(f"! {key}: {raw!r} is not a valid colour - ignored", style="yellow"))
++
+     def on_button_pressed(self, event: Button.Pressed) -> None:
+         bid = event.button.id
+-        
++
+         if bid == "theme-back-btn":
+             self.action_close()
+         elif bid.startswith("preset-"):
+@@ -293,7 +228,7 @@
+                 self._load_preset_colors(preset_id)
+                 self._update_preset_buttons()
+                 self._update_preview()
+-        
++
+         elif bid == "save-btn":
+             self.save_theme()
+         elif bid == "reset-btn":
+@@ -302,109 +237,147 @@
+             self.export_theme()
+         elif bid == "import-btn":
+             self.import_theme()
+-    
++
+     def on_input_changed(self, event: Input.Changed) -> None:
+-        if event.input.id.startswith("color-"):
+-            color_key = event.input.id[6:]
+-            self._custom_colors[color_key] = event.value
+-            self._update_preview()
+-    
++        input_id = event.input.id or ""
++        if not input_id.startswith("color-"):
++            return
++        color_key = input_id[6:]
++        if color_key not in THEME_COLOR_KEYS:
++            return
++        preset_value = self.PRESETS[self._current_preset]["colors"][color_key]
++        value = event.value.strip()
++        # Programmatic fills (clicking a preset) must not count as "custom" colours.
++        if value and value.lower() != preset_value.lower():
++            self._custom_colors[color_key] = value
++        else:
++            self._custom_colors.pop(color_key, None)
++        self._update_preview()
++
++    def on_input_submitted(self, event: Input.Submitted) -> None:
++        if event.input.id == "import-path":
++            path = os.path.expanduser(event.value.strip())
++            event.input.display = False
++            event.input.value = ""
++            if path:
++                self._import_from(path)
++
++    def _fill_inputs(self, colors: dict) -> None:
++        """Put colours into the colour boxes."""
++        for color_key in THEME_COLOR_KEYS:
++            if color_key in colors:
++                try:
++                    inp = self.query_one(f"#color-{color_key}", Input)
++                    inp.value = colors[color_key]
++                    inp.placeholder = colors[color_key]
++                except Exception:
++                    pass
++
+     def _load_preset_colors(self, preset_id: str) -> None:
+         """Load preset colors into inputs."""
+-        colors = self.PRESETS[preset_id]["colors"]
+-        for color_key, color_value in colors.items():
+-            try:
+-                inp = self.query_one(f"#color-{color_key}", Input)
+-                inp.value = color_value
+-                inp.placeholder = color_value
+-            except:
+-                pass
+         self._custom_colors = {}
+-    
++        self._fill_inputs(self.PRESETS[preset_id]["colors"])
++
++    def _apply_theme(self, name: str) -> None:
++        """Apply a registered theme app-wide."""
++        if getattr(self.app, "theme", None) == name:
++            # A re-registered theme under the SAME name does not restyle anything (the reactive
++            # sees no change), so switch away first.
++            self.app.theme = "dark" if name != "dark" else "light"
++        self.app.set_theme(name)
++
+     def save_theme(self) -> None:
+-        """Save the current theme."""
+-        # Build custom theme
+-        colors = self.PRESETS[self._current_preset]["colors"].copy()
+-        colors.update(self._custom_colors)
+-        
+-        # Generate CSS
+-        css = self._generate_theme_css(self._current_preset, colors)
+-        
+-        # Save to config
++        """Save and apply the theme. Typed colours are now applied via a real Textual Theme: they
++        used to be written to an unused config key and a web-style .css file nothing reads, while
++        the message claimed "Theme applied and saved!"."""
++        bad = [k for k, v in self._custom_colors.items() if not normalize_color(v)]
++        if bad:
++            self._status(f"✗ Invalid colour in: {', '.join(bad)} - fix or clear them first", "bold red")
++            return
++
+         config = load_config()
+-        config["theme"] = self._current_preset
+-        config["custom_colors"] = colors
++        if self._custom_colors:
++            full = self._effective_colors()
++            try:
++                self.app.register_theme(build_custom_theme(full))
++            except Exception as e:
++                self._status(f"✗ Could not build the theme: {e}", "bold red")
++                return
++            config["custom_colors"] = full
++            config["custom_base"] = self._current_preset
++            target = CUSTOM_THEME_NAME
++        else:
++            config.pop("custom_colors", None)
++            config.pop("custom_base", None)
++            target = self._current_preset
++        config["theme"] = target
+         save_config(config)
+-        
+-        log = self.query_one("#theme-preview", RichLog)
+-        
+-        # All 8 presets are now registered Textual themes (utils/themes.py) --
+-        # switching applies app-wide via $variables, not just to this preview.
+-        self.app.set_theme(self._current_preset)
+-        log.write(f"\n[bold green]✓ Theme applied and saved![/bold green]")
+-        
+-        # Save custom CSS to file
+-        theme_file = os.path.expanduser("~/.termux_tui_custom_theme.css")
+-        with open(theme_file, 'w') as f:
+-            f.write(css)
+-        
+-        log.write(f"Custom CSS: {theme_file}")
+-    
++
++        self._apply_theme(target)
++        what = "custom theme" if target == CUSTOM_THEME_NAME else self.PRESETS[target]["name"]
++        self._status(f"\n✓ {what} applied and saved", "bold green")
++
+     def reset_theme(self) -> None:
+-        """Reset to default preset."""
+-        self._custom_colors = {}
+-        self._load_preset_colors(self._current_preset)
++        """Back to the default theme (and forget the custom colours)."""
++        self._current_preset = "jarvis"
++        self._load_preset_colors("jarvis")
++        self._update_preset_buttons()
++        config = load_config()
++        config.pop("custom_colors", None)
++        config.pop("custom_base", None)
++        config["theme"] = "jarvis"
++        save_config(config)
++        self._apply_theme("jarvis")
+         self._update_preview()
+-    
++        self._status("✓ Reset to the default theme", "bold green")
++
+     def export_theme(self) -> None:
+         """Export theme to JSON file."""
+-        colors = self.PRESETS[self._current_preset]["colors"].copy()
+-        colors.update(self._custom_colors)
+-        
++        import datetime
+         theme_data = {
+             "name": self.PRESETS[self._current_preset]["name"],
+             "preset": self._current_preset,
+-            "colors": colors,
++            "colors": self._effective_colors(),
+         }
+-        
+-        import datetime
+         filename = f"theme_{self._current_preset}_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+-        with open(filename, 'w') as f:
+-            json.dump(theme_data, f, indent=2)
+-        
+-        log = self.query_one("#theme-preview", RichLog)
+-        log.write(f"\n[bold green]✓ Theme exported to {filename}[/bold green]")
+-    
++        try:
++            with open(filename, 'w') as f:
++                json.dump(theme_data, f, indent=2)
++        except OSError as e:     # read-only working directory used to crash the app here
++            self._status(f"✗ Export failed: {e}", "bold red")
++            return
++        self._status(f"\n✓ Theme exported to {os.path.abspath(filename)}", "bold green")
++
+     def import_theme(self) -> None:
+-        """Import theme from JSON file."""
+-        # Could implement file picker
+-        log = self.query_one("#theme-preview", RichLog)
+-        log.write("\n[yellow]Import not yet implemented. Use file picker.[/yellow]")
+-    
+-    def _generate_theme_css(self, preset_id: str, colors: dict) -> str:
+-        """Generate CSS for the custom theme."""
+-        # This would generate a full CSS theme based on the colors
+-        # For now, return a simple template
+-        return f"""/*
+-Custom Theme: {self.PRESETS[preset_id]['name']}
+-Generated by Theme Customizer
+-*/
+-
+-/* Primary colors */
+-:root {{
+-    --primary: {colors['primary']};
+-    --secondary: {colors['secondary']};
+-    --background: {colors['background']};
+-    --surface: {colors['surface']};
+-    --border: {colors['border']};
+-    --text: {colors['text']};
+-    --text-dim: {colors['text_dim']};
+-    --success: {colors['success']};
+-    --warning: {colors['warning']};
+-    --error: {colors['error']};
+-}}
+-"""
+-    
++        """Ask for the path of an exported theme."""
++        box = self.query_one("#import-path", Input)
++        box.value = ""
++        box.display = True
++        box.focus()
++
++    def _import_from(self, path: str) -> None:
++        try:
++            with open(path, "r") as f:
++                data = json.load(f)
++            colors = data.get("colors", data) if isinstance(data, dict) else {}
++        except (OSError, ValueError) as e:
++            self._status(f"✗ Import failed: {e}", "bold red")
++            return
++        wanted = {}
++        for key in THEME_COLOR_KEYS:
++            ok = normalize_color(colors.get(key)) if isinstance(colors, dict) else None
++            if ok:
++                wanted[key] = ok
++        if not wanted:
++            self._status("✗ No usable colours found in that file", "bold red")
++            return
++        preset = data.get("preset") if isinstance(data, dict) else None
++        if preset in self.PRESETS:
++            self._current_preset = preset
++            self._update_preset_buttons()
++        self._fill_inputs(wanted)
++        self._status(f"✓ Imported {len(wanted)} colour(s) - press Save Theme to apply them", "bold green")
++
+     def action_close(self) -> None:
+         self.app.pop_screen()
+ 
+@@ -418,7 +391,7 @@
+         name="Theme Customizer",
+         description="Customize and create themes",
+         category="System",
+-        icon="🎨",
++        icon="\uf1fc",
+         screen_class="plugins.apps.themecustomizer.ThemeCustomizerScreen",
+     )
+     return AppPlugin(metadata)
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/base.py Termux-TUI/plugins/base.py
+--- a/plugins/base.py	2026-09-03 03:34:28.000000000 +0000
++++ b/plugins/base.py	2026-10-11 05:38:20.867640800 +0000
+@@ -69,12 +69,18 @@
+         pass
+ 
+ 
++# Package installs on a phone routinely take several minutes (pkg install openjdk-17,
++# metasploit, rust ...). The old 30 s default killed them mid-install, which also
++# left dpkg half-configured. 30 minutes is a safety net against hangs only.
++DEFAULT_STEP_TIMEOUT = 1800
++
++
+ @dataclass
+ class ToolStep:
+     """A single installation step for a tool."""
+     command: str
+     description: str = ""
+-    timeout: int = 30
++    timeout: int = DEFAULT_STEP_TIMEOUT
+     shell: bool = True
+     cwd: Optional[str] = None
+     env: Optional[Dict[str, str]] = None
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/manager.py Termux-TUI/plugins/manager.py
+--- a/plugins/manager.py	2026-09-05 03:35:40.000000000 +0000
++++ b/plugins/manager.py	2026-10-11 05:38:20.870524205 +0000
+@@ -14,7 +14,7 @@
+ 
+ from .base import (
+     Plugin, PluginType, PluginMetadata, ToolPlugin, AppPlugin, SystemCommandPlugin,
+-    ToolMetadata, AppMetadata, SystemCommandMetadata, ToolStep
++    ToolMetadata, AppMetadata, SystemCommandMetadata, ToolStep, DEFAULT_STEP_TIMEOUT
+ )
+ 
+ 
+@@ -85,7 +85,7 @@
+     
+     def _load_python_plugin(self, file_path: Path) -> None:
+         """Load a plugin from a Python file."""
+-        module_name = f"tui_plugins_{file_path.stem}"
++        module_name = f"tui_plugins_{file_path.parent.name}_{file_path.stem}"
+         if module_name in self._loaded_modules:
+             return
+         
+@@ -132,7 +132,7 @@
+                         ToolStep(
+                             command=step["command"],
+                             description=step.get("description", ""),
+-                            timeout=step.get("timeout", 30),
++                            timeout=step.get("timeout", DEFAULT_STEP_TIMEOUT),
+                             shell=step.get("shell", True),
+                             cwd=step.get("cwd"),
+                             env=step.get("env"),
+@@ -191,7 +191,7 @@
+     def _register_plugin(self, plugin: Plugin) -> None:
+         """Register a plugin in the appropriate collection."""
+         if plugin.id in self._plugins:
+-            print(f"Plugin {plugin.id} already registered, skipping")
++            print(f"Plugin id '{plugin.id}' already registered by another plugin, skipping the duplicate")
+             return
+         
+         self._plugins[plugin.id] = plugin
+@@ -309,7 +309,7 @@
+             ToolStep(
+                 command=step if isinstance(step, str) else step["command"],
+                 description=step.get("description", "") if isinstance(step, dict) else "",
+-                timeout=step.get("timeout", 30) if isinstance(step, dict) else 30,
++                timeout=step.get("timeout", DEFAULT_STEP_TIMEOUT) if isinstance(step, dict) else DEFAULT_STEP_TIMEOUT,
+                 shell=step.get("shell", True) if isinstance(step, dict) else True,
+             )
+             for step in tool_data.get("steps", [])
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/system/cpu.py Termux-TUI/plugins/system/cpu.py
+--- a/plugins/system/cpu.py	2026-09-03 03:36:46.000000000 +0000
++++ b/plugins/system/cpu.py	2026-10-11 05:38:32.694252412 +0000
+@@ -9,13 +9,15 @@
+     """Register CPU Info plugin."""
+     metadata = SystemCommandMetadata(
+         id="cpu",
+-        name="🖥 CPU Info",
++        name="\uf108 CPU Info",
+         description="Display CPU information and usage",
+-        command="cat /proc/cpuinfo | grep -E '^(processor|model name|cpu MHz|cache size|bogomips)' | head -20",
++        # ARM phones label fields differently from x86 (Hardware, CPU part, BogoMIPS ...),
++        # so match case-insensitively and de-duplicate the per-core repeats.
++        command=r"""echo "Cores online: $(nproc 2>/dev/null || echo '?')"; grep -iE '^(processor|model name|hardware|cpu architecture|cpu implementer|cpu part|cpu mhz|cache size|bogomips)' /proc/cpuinfo | awk '!seen[$0]++' | head -40""",
+         json_output=False,
+         timeout=10,
+     )
+     return SystemCommandPlugin(metadata)
+ 
+ 
+-PLUGIN = register_plugin()
+\ No newline at end of file
++PLUGIN = register_plugin()
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/system/diskio.py Termux-TUI/plugins/system/diskio.py
+--- a/plugins/system/diskio.py	2026-09-03 03:37:37.000000000 +0000
++++ b/plugins/system/diskio.py	2026-10-11 05:38:20.872990762 +0000
+@@ -9,7 +9,7 @@
+     """Register Disk I/O plugin."""
+     metadata = SystemCommandMetadata(
+         id="diskio",
+-        name="💾 Disk I/O",
++        name="\uf0c7 Disk I/O",
+         description="Display disk I/O statistics",
+         command="cat /proc/diskstats 2>/dev/null | awk '{print $3 \" \" $4 \" \" $8}' | column -t || iostat -x 1 1 2>/dev/null || echo 'Disk I/O stats not available'",
+         json_output=False,
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/system/docker.py Termux-TUI/plugins/system/docker.py
+--- a/plugins/system/docker.py	2026-09-03 03:48:23.000000000 +0000
++++ b/plugins/system/docker.py	2026-10-11 05:38:20.871270578 +0000
+@@ -8,8 +8,8 @@
+ def register_plugin() -> SystemCommandPlugin:
+     """Register Docker Info plugin."""
+     metadata = SystemCommandMetadata(
+-        id="docker",
+-        name="🐳 Docker",
++        id="docker-info",
++        name="\uf21a Docker",
+         description="Display Docker version and container info",
+         command="docker version 2>/dev/null && echo '---' && docker ps -a 2>/dev/null | head -20 || echo 'Docker not running'",
+         json_output=False,
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/system/gpu.py Termux-TUI/plugins/system/gpu.py
+--- a/plugins/system/gpu.py	2026-09-03 03:36:52.000000000 +0000
++++ b/plugins/system/gpu.py	2026-10-11 05:38:20.872146992 +0000
+@@ -9,13 +9,13 @@
+     """Register GPU Info plugin."""
+     metadata = SystemCommandMetadata(
+         id="gpu",
+-        name="🎮 GPU Info",
++        name="\uf11b GPU Info",
+         description="Display GPU information",
+-        command="cat /proc/gpuinfo 2>/dev/null || cat /sys/class/drm/card*/device/uevent 2>/dev/null | head -30 || echo 'GPU info not available'",
++        command=r"""{ cat /proc/gpuinfo; cat /sys/class/drm/card*/device/uevent; cat /sys/class/kgsl/kgsl-3d0/gpu_model; } 2>/dev/null | head -30 | grep . || echo 'GPU info not available (Android restricts most GPU nodes)'""",
+         json_output=False,
+         timeout=10,
+     )
+     return SystemCommandPlugin(metadata)
+ 
+ 
+-PLUGIN = register_plugin()
+\ No newline at end of file
++PLUGIN = register_plugin()
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/system/kernel.py Termux-TUI/plugins/system/kernel.py
+--- a/plugins/system/kernel.py	2026-09-03 03:37:50.000000000 +0000
++++ b/plugins/system/kernel.py	2026-10-11 05:38:20.873271708 +0000
+@@ -9,7 +9,7 @@
+     """Register Kernel Info plugin."""
+     metadata = SystemCommandMetadata(
+         id="kernel",
+-        name="🐧 Kernel Info",
++        name="\uf17c Kernel Info",
+         description="Display kernel version and configuration",
+         command="uname -a && echo '---' && cat /proc/version && echo '---' && zcat /proc/config.gz 2>/dev/null | head -30 || cat /boot/config-* 2>/dev/null | head -30 || echo 'Kernel config not accessible'",
+         json_output=False,
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/system/kubernetes.py Termux-TUI/plugins/system/kubernetes.py
+--- a/plugins/system/kubernetes.py	2026-09-03 03:48:27.000000000 +0000
++++ b/plugins/system/kubernetes.py	2026-10-11 05:38:20.872681972 +0000
+@@ -11,11 +11,11 @@
+         id="kubernetes",
+         name="☸ Kubernetes",
+         description="Display Kubernetes cluster info",
+-        command="kubectl version --short 2>/dev/null && echo '---' && kubectl get nodes 2>/dev/null && echo '---' && kubectl get pods --all-namespaces 2>/dev/null | head -20 || echo 'Kubernetes not configured'",
++        command=r"""if command -v kubectl >/dev/null 2>&1; then kubectl version --client 2>&1 | head -5; echo '---'; kubectl get nodes 2>&1 | head -20; echo '---'; kubectl get pods --all-namespaces 2>&1 | head -20; else echo 'kubectl not installed (install it from the Tools tab)'; fi""",
+         json_output=False,
+         timeout=15,
+     )
+     return SystemCommandPlugin(metadata)
+ 
+ 
+-PLUGIN = register_plugin()
+\ No newline at end of file
++PLUGIN = register_plugin()
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/system/memdetail.py Termux-TUI/plugins/system/memdetail.py
+--- a/plugins/system/memdetail.py	2026-09-03 03:37:45.000000000 +0000
++++ b/plugins/system/memdetail.py	2026-10-11 05:38:20.873614489 +0000
+@@ -9,7 +9,7 @@
+     """Register Memory Details plugin."""
+     metadata = SystemCommandMetadata(
+         id="memdetail",
+-        name="📊 Memory Details",
++        name="\uf080 Memory Details",
+         description="Display detailed memory information",
+         command="cat /proc/meminfo",
+         json_output=False,
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/system/netio.py Termux-TUI/plugins/system/netio.py
+--- a/plugins/system/netio.py	2026-09-03 03:36:55.000000000 +0000
++++ b/plugins/system/netio.py	2026-10-11 05:38:20.873890095 +0000
+@@ -9,7 +9,7 @@
+     """Register Network I/O plugin."""
+     metadata = SystemCommandMetadata(
+         id="netio",
+-        name="📡 Network I/O",
++        name="\uf012 Network I/O",
+         description="Display network interface statistics",
+         command="cat /proc/net/dev | tail -n +3 | awk '{print $1 \" \" $2 \" \" $10}' | column -t",
+         json_output=False,
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/system/thermal.py Termux-TUI/plugins/system/thermal.py
+--- a/plugins/system/thermal.py	2026-09-03 03:37:42.000000000 +0000
++++ b/plugins/system/thermal.py	2026-10-11 05:38:20.872404685 +0000
+@@ -9,13 +9,13 @@
+     """Register Thermal Info plugin."""
+     metadata = SystemCommandMetadata(
+         id="thermal",
+-        name="🌡 Thermal",
++        name="\uf2c7 Thermal",
+         description="Display thermal zones and temperatures",
+-        command="for f in /sys/class/thermal/thermal_zone*/temp; do zone=$(basename $(dirname $f)); temp=$(cat $f 2>/dev/null); echo \"$zone: $((temp/1000)).$((temp%1000))°C\"; done 2>/dev/null || echo 'Thermal info not available'",
++        command=r"""found=0; for f in /sys/class/thermal/thermal_zone*/temp; do [ -r "$f" ] || continue; t=$(cat "$f" 2>/dev/null); [ -n "$t" ] || continue; d=$(dirname "$f"); ty=$(cat "$d/type" 2>/dev/null); printf '%s (%s): %d.%03d°C\n' "$(basename "$d")" "$ty" $((t/1000)) $((t%1000)); found=1; done; [ "$found" = 1 ] || echo 'Thermal info not available'""",
+         json_output=False,
+         timeout=8,
+     )
+     return SystemCommandPlugin(metadata)
+ 
+ 
+-PLUGIN = register_plugin()
+\ No newline at end of file
++PLUGIN = register_plugin()
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/plugins/tools/helm.py Termux-TUI/plugins/tools/helm.py
+--- a/plugins/tools/helm.py	2026-09-04 03:16:44.000000000 +0000
++++ b/plugins/tools/helm.py	2026-10-11 05:38:20.871642872 +0000
+@@ -19,7 +19,7 @@
+                 description="Download Helm"
+             ),
+             ToolStep(command="tar -xzf /tmp/helm.tar.gz -C /tmp", description="Extract Helm"),
+-            ToolStep(command="mv /tmp/linux_arm64/helm $PREFIX/bin/helm", description="Install Helm"),
++            ToolStep(command="mv /tmp/linux-arm64/helm $PREFIX/bin/helm", description="Install Helm"),
+             ToolStep(command="chmod +x $PREFIX/bin/helm", description="Make executable"),
+         ],
+         verify_command="helm version",
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/requirements.txt Termux-TUI/requirements.txt
+--- a/requirements.txt	2026-09-03 03:45:22.000000000 +0000
++++ b/requirements.txt	2026-10-13 17:54:57.062154533 +0000
+@@ -1,4 +1,4 @@
+-textual>=0.52.0
++textual>=0.86.0
+ rich>=13.7.0
+ speedtest-cli>=2.1.3
+ requests>=2.31.0
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/utils/__init__.py Termux-TUI/utils/__init__.py
+--- a/utils/__init__.py	2026-09-03 03:32:44.000000000 +0000
++++ b/utils/__init__.py	2026-10-13 17:54:57.146102309 +0000
+@@ -1 +1 @@
+-VERSION = "2.9.6"
++VERSION = "3.1.1"
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/utils/apps/app_utils/dialer_utils.py Termux-TUI/utils/apps/app_utils/dialer_utils.py
+--- a/utils/apps/app_utils/dialer_utils.py	2026-09-08 19:26:58.000000000 +0000
++++ b/utils/apps/app_utils/dialer_utils.py	2026-10-11 17:56:00.093584929 +0000
+@@ -18,17 +18,22 @@
+ def fetch_contacts():
+     out = run_cmd('termux-contact-list', timeout=15)
+     try:
+-        return json.loads(out)
++        data = json.loads(out)
+     except json.JSONDecodeError:
+         return []
++    # An error comes back as a JSON object/str; iterating that later raised AttributeError
++    # (str has no .get) inside a button handler.
++    return [c for c in data if isinstance(c, dict)] if isinstance(data, list) else []
+ 
+ def fetch_call_log(limit=20, offset=0):
+     out = run_cmd('termux-call-log', '-l', str(limit), '-o', str(offset), timeout=10)
+     try:
+         logs = json.loads(out)
+-        return list(reversed(logs))
+     except json.JSONDecodeError:
+         return []
++    if not isinstance(logs, list):
++        return []
++    return list(reversed([entry for entry in logs if isinstance(entry, dict)]))
+ 
+ def type_icon(t):
+     t = t.upper()
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/utils/apps/dialer.py Termux-TUI/utils/apps/dialer.py
+--- a/utils/apps/dialer.py	2026-09-03 03:32:44.000000000 +0000
++++ b/utils/apps/dialer.py	2026-10-11 17:56:00.095436183 +0000
+@@ -7,7 +7,7 @@
+     DIALER_CSS, call_number, clean_number, fetch_call_log,
+     fetch_contacts, match_contacts, type_icon
+ )
+-from utils.helpers import load_config
++from utils.helpers import load_config, plain
+ 
+ 
+ class DialerScreen(Screen):
+@@ -108,7 +108,7 @@
+             btn = self.query_one(f"#suggest-{i}", Button)
+             if i < len(matches):
+                 c = matches[i]
+-                btn.label = f"{c['name']}  {c['number']}"
++                btn.label = plain(f"{c.get('name', 'Unknown')}  {c.get('number', '')}")
+                 btn.styles.display = "block"
+             else:
+                 btn.label = ""
+@@ -137,8 +137,8 @@
+             scroll.mount(row)
+             info = Vertical(classes="contact-info")
+             row.mount(info)
+-            info.mount(Static(name, classes="contact-name"))
+-            info.mount(Static(number, classes="contact-num"))
++            info.mount(Static(plain(name), classes="contact-name"))
++            info.mount(Static(plain(number), classes="contact-num"))
+             btn = Button("", id=f"ccall-{gen}-{i}", classes="contact-call-btn")
+             row.mount(btn)
+             row._call_number = number
+@@ -198,13 +198,15 @@
+             scroll.mount(row)
+             info = Vertical(classes="log-info")
+             row.mount(info)
+-            info.mount(Static(f"{icon}  {name}", classes="log-name"))
+-            info.mount(Static(f"{number}  ·  {date}  ·  {dur}", classes="log-meta"))
++            info.mount(Static(plain(f"{icon}  {name}"), classes="log-name"))
++            info.mount(Static(plain(f"{number}  ·  {date}  ·  {dur}"), classes="log-meta"))
+             btn = Button("", id=f"lcall-{gen}-{i}", classes="log-call-btn")
+             row.mount(btn)
+             row._call_number = number
+ 
+-        scroll.mount(Button("⬇ Load More", id=f"logs-load-more-{self._log_gen}", classes="logs-load-more-btn"))
++        # A short page means the history is exhausted; the button used to stay forever and do nothing.
++        if len(logs) >= 20:
++            scroll.mount(Button("⬇ Load More", id=f"logs-load-more-{self._log_gen}", classes="logs-load-more-btn"))
+ 
+     def on_button_pressed(self, event: Button.Pressed):
+         bid = str(event.button.id)
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/utils/apps/file_manager.py Termux-TUI/utils/apps/file_manager.py
+--- a/utils/apps/file_manager.py	2026-09-03 03:32:44.000000000 +0000
++++ b/utils/apps/file_manager.py	2026-10-11 17:56:36.759821464 +0000
+@@ -9,7 +9,7 @@
+ import time
+ 
+ from utils.apps.app_utils.file_manager_utils import FILE_EXPLORER_CSS, ICONS
+-from utils.helpers import load_config, fmt_size
++from utils.helpers import load_config, fmt_size, plain
+ 
+ 
+ class FileBrowserScreen(Screen):
+@@ -73,7 +73,7 @@
+             i = 0
+             for d in dirs:
+                 scroll.mount(Button(
+-                    f"    {d}/", id=f"fentry-{gen}-{i}",
++                    plain(f"    {d}/"), id=f"fentry-{gen}-{i}",
+                     classes="file-dir-btn"
+                 ))
+                 i += 1
+@@ -85,7 +85,7 @@
+                 ext  = f.split(".")[-1].lower() if "." in f else ""
+                 icon = ICONS.get(ext, "")
+                 scroll.mount(Button(
+-                    f"  {icon}  {f}  [{size}]", id=f"fentry-{gen}-{i}",
++                    plain(f"  {icon}  {f}  [{size}]"), id=f"fentry-{gen}-{i}",
+                     classes="file-file-btn"
+                 ))
+                 i += 1
+@@ -98,17 +98,18 @@
+     @work(thread=True)
+     def open_file(self, path):
+         scroll = self.query_one("#file-scroll", VerticalScroll)
++        holder = {}
+         def show():
+             scroll.remove_children()
+             rlog = RichLog(markup=True, id="file-view-log")
++            holder["rlog"] = rlog
+             scroll.mount(rlog)
+             scroll.mount(Button(
+                 "⬆ Back to folder", id="file-back-btn",
+                 classes="file-dir-btn"
+             ))
+-        self.app.call_from_thread(show)
+-        time.sleep(0.1)
+-        rlog = self.query_one("#file-view-log", RichLog)
++        self.app.call_from_thread(show)      # blocks until show() has run on the UI thread
++        rlog = holder["rlog"]                # (0.1 s sleep + query used to race on slow phones)
+         def w(text, style=""):
+             self.app.call_from_thread(
+                 rlog.write, Text(text, style) if style else Text(text)
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/utils/apps/ytmp3.py Termux-TUI/utils/apps/ytmp3.py
+--- a/utils/apps/ytmp3.py	2026-09-03 03:32:44.000000000 +0000
++++ b/utils/apps/ytmp3.py	2026-10-13 07:37:25.367808294 +0000
+@@ -422,7 +422,9 @@
+                 self.query_one("#yt-playpause", Button).label = "⏸"
+             self.app.call_from_thread(update)
+         else:
+-            self._play_track(track)
++            # _play_track is itself a worker; a worker cannot be started from inside a worker
++            # thread, only from the UI thread.
++            self.app.call_from_thread(self._play_track, track)
+ 
+     def _advance(self):
+         if self._radio_fetched and self._radio_queue:
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/utils/constants.py Termux-TUI/utils/constants.py
+--- a/utils/constants.py	2026-10-10 07:40:03.000000000 +0000
++++ b/utils/constants.py	2026-10-11 05:39:18.449297089 +0000
+@@ -244,13 +244,19 @@
+ ] 
+ 
+ CAT_STYLE= {
++	# Plugin categories (plugins/tools/*.py) use the long names; the short ones are kept
++	# for the legacy TOOLS list. Without the long names these tags fell back to plain white.
++	"Reverse Engineering": "bold magenta",
+ 	"Reverse Eng": "bold magenta",
+ 	"Exploitation": "bold red",
++	"Reconnaissance": "bold cyan",
+ 	"Recon": "bold cyan",
+ 	"Cracking": "bold yellow",
+ 	"Utilities": "bold green",
++	"Development": "bold bright_blue",
+ 	"Dev": "bold bright_blue",
+-	"Wireless": "bold orange",
++	# "orange" is not a Rich colour name; dark_orange is.
++	"Wireless": "bold dark_orange",
+ 	"Networking": "bold bright_cyan",
+ 	"Package Manager": "bold green",
+ }
+@@ -632,6 +638,15 @@
+     background: #5b8dd9;
+     color: #000000;
+ }
++#app-orion {
++    background: #000a1a;
++    color: #00ffff;
++    border: tall #00ffff;
++}
++#app-orion:hover {
++    background: #00ffff;
++    color: #000000;
++}
+ 
+ #plugin-app-pkgmanager {
+ 	background: $panel;
+@@ -961,6 +976,15 @@
+ 	background: #5b8dd9;
+ 	color: #000000;
+ }
++.theme-dark #app-orion {
++	background: #0d0d2e;
++	color: #7ec8e3;
++	border: tall #7ec8e3;
++}
++.theme-dark #app-orion:hover {
++	background: #7ec8e3;
++	color: #000000;
++}
+ 
+ 
+ /* ── LIGHT theme ── */
+@@ -1174,4 +1198,13 @@
+ 	background: #1a66cc;
+ 	color: #ffffff;
+ }
++.theme-light #app-orion {
++	background: #b3eeee;
++	color: #007777;
++	border: tall #007777;
++}
++.theme-light #app-orion:hover {
++	background: #007777;
++	color: #ffffff;
++}
+ """
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/utils/helpers.py Termux-TUI/utils/helpers.py
+--- a/utils/helpers.py	2026-09-03 03:32:44.000000000 +0000
++++ b/utils/helpers.py	2026-10-11 05:41:28.130525778 +0000
+@@ -22,7 +22,7 @@
+             continue
+         cmd = line.split()[0]
+         if cmd not in BASIC_COMMANDS and cmd not in seen_cmds and len(cmd) > 1:
+-            seen.append(line[:18])
++            seen.append(line)  # full command; main.py shortens only the button label
+             seen_cmds.add(cmd)
+         if len(seen) >= n:
+             break
+@@ -138,3 +138,20 @@
+     sec = max(0, int(sec))
+     return f"{sec // 60}:{sec % 60:02d}"
+     
++
++
++def plain(text):
++    """Return `text` as an object widgets will NOT parse for markup.
++
++    Button/Static labels are markup by default, so text that comes from outside
++    (shell history lines, file names such as "song [live].mp3") can be misread as
++    style tags -- and in newer Textual versions an unknown tag raises MarkupError.
++    Newer Textual: Content(text) is literal. Older Textual: rich Text is literal.
++    """
++    text = str(text)
++    try:
++        from textual.content import Content  # Textual >= 2.0
++        return Content(text)
++    except ImportError:
++        from rich.text import Text
++        return Text(text)
+diff -ruN '--exclude=.git' '--exclude=__pycache__' '--exclude=tests' '--exclude=FIXES_AND_EXPERIMENTS.md' '--exclude=orion.py' a/utils/themes.py Termux-TUI/utils/themes.py
+--- a/utils/themes.py	2026-10-10 07:40:41.000000000 +0000
++++ b/utils/themes.py	2026-10-11 05:39:18.453973947 +0000
+@@ -127,3 +127,30 @@
+ ]
+ 
+ THEME_NAMES = [t.name for t in THEMES]
++
++THEMES_BY_NAME = {t.name: t for t in THEMES}
++
++# The Theme fields a user can edit in the Theme Customizer.
++THEME_COLOR_KEYS = [
++    "primary", "secondary", "accent", "success", "warning", "error",
++    "foreground", "background", "surface", "panel",
++]
++
++CUSTOM_THEME_NAME = "custom"
++
++
++def theme_colors(theme: Theme) -> dict:
++    """The editable colours of a Theme as a plain dict."""
++    return {k: getattr(theme, k) for k in THEME_COLOR_KEYS}
++
++
++def build_custom_theme(colors: dict, name: str = CUSTOM_THEME_NAME) -> Theme:
++    """Build a real textual Theme from user-chosen colours (missing keys come from Jarvis)."""
++    merged = theme_colors(THEMES_BY_NAME["jarvis"])
++    merged.update({k: v for k, v in (colors or {}).items() if k in THEME_COLOR_KEYS and v})
++    try:
++        from textual.color import Color
++        dark = Color.parse(merged["background"]).brightness < 0.5
++    except Exception:
++        dark = True
++    return Theme(name=name, dark=dark, **merged)

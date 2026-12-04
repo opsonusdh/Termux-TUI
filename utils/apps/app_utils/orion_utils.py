@@ -208,26 +208,26 @@ STT_MODELS = [
 
 
 ORION_INSTALLER_CSS = """
-    OrionInstallScreen       { background: #060610; }
+    OrionInstallScreen       { background: $panel; }
 
     #inst-box                { width: 1fr; height: 1fr;
-                               background: #050515; padding: 2;
+                               background: $panel; padding: 2;
                                border: double #00ffff; }
     #inst-title              { color: #00ffff; text-align: center;
                                height: 4; content-align: center middle; }
-    #inst-desc               { color: #444466; text-align: center;
+    #inst-desc               { color: $text-muted; text-align: center;
                                height: 3; }
-    #inst-log                { height: 1fr; border: solid #1a1a3e;
-                               background: #020208; }
+    #inst-log                { height: 1fr; border: solid $primary-darken-3;
+                               background: $panel; }
     #inst-status             { color: #00ff41; text-align: center;
                                height: 2; content-align: center middle; }
     #inst-btns               { height: 5; align: center middle; }
-    #inst-go                 { width: 24; background: #003300;
+    #inst-go                 { width: 24; background: $panel;
                                color: #00ff41; border: tall #00ff41;
                                margin: 0 2; }
     #inst-go:hover           { background: #00ff41; color: #000000; }
-    #inst-skip-voice         { width: 18; background: #1a0000;
-                               color: #444466; border: tall #333355;
+    #inst-skip-voice         { width: 18; background: $panel;
+                               color: $text-muted; border: tall $primary-darken-3;
                                margin: 0 2; }
     #inst-skip-voice:hover   { color: #00ffff; }
 
@@ -235,11 +235,11 @@ ORION_INSTALLER_CSS = """
     #model-section           { height: auto; }
     #model-title             { color: #00ffff; height: 2;
                                content-align: left middle; }
-    .model-btn               { width: 100%; height: 3; background: #0d0d1a;
-                               color: #444466; border: tall #1a1a3e;
+    .model-btn               { width: 100%; height: 3; background: $panel;
+                               color: $text-muted; border: tall $primary-darken-3;
                                margin: 0 0 1 0; }
     .model-btn:hover         { color: #00ffff; border: tall #00ffff; }
-    .model-btn.selected      { background: #003300; color: #00ff41;
+    .model-btn.selected      { background: $panel; color: #00ff41;
                                border: tall #00ff41; }
     /* DARK */
     OrionInstallScreen.theme-dark            { background: #111116; }
@@ -270,43 +270,43 @@ ORION_INSTALLER_CSS = """
     """
 
 ORION_APIKEY_CSS = """
-    OrionApiKeyScreen        { background: #060610; }
+    OrionApiKeyScreen        { background: $panel; }
     #api-box                 { width: 1fr; height: 1fr;
-                               background: #050515; padding: 2;
+                               background: $panel; padding: 2;
                                border: double #00ff41; }
     #api-title               { color: #00ff41; text-align: center;
                                height: 4; content-align: center middle; }
-    #api-desc                { color: #444466; height: 3; padding: 0 2; }
+    #api-desc                { color: $text-muted; height: 3; padding: 0 2; }
 
     /* Provider tab strip */
-    #api-tab-strip           { height: 3; border-bottom: solid #1a1a3e; }
-    .api-tab                 { width: 1fr; height: 3; background: #050510;
-                               color: #333355; border: none; }
-    .api-tab.active          { background: #001a00; color: #00ff41;
+    #api-tab-strip           { height: 4; border-bottom: solid $primary-darken-3; }
+    .api-tab                 { width: 1fr; min-width: 0;  height: 3; background: $panel;
+                               color: $text-muted; border: none; }
+    .api-tab.active          { background: $panel; color: #00ff41;
                                border-bottom: tall #00ff41; }
     .api-tab:hover           { color: #00ffff; }
 
     /* Per-provider panel */
     #api-provider-hint       { color: #2a2a4a; height: 2;
                                content-align: left middle; padding: 0 1; }
-    #api-keys-scroll         { height: 1fr; border: solid #1a1a3e;
-                               background: #020208; }
-    .api-key-row             { height: 3; border-bottom: solid #1a1a3e; }
+    #api-keys-scroll         { height: 1fr; border: solid $primary-darken-3;
+                               background: $panel; }
+    .api-key-row             { height: 3; border-bottom: solid $primary-darken-3; }
     .api-key-label           { width: 1fr; color: #00ff41;
                                content-align: left middle; padding: 0 1; }
-    .api-key-del             { width: 8; background: #1a0000; color: red;
+    .api-key-del             { width: 8; background: $panel; color: red;
                                border: tall red; margin: 0; }
     .api-key-del:hover       { background: red; color: #000000; }
     #api-input-row           { height: 4; }
-    #api-input               { width: 1fr; background: #050510;
-                               color: #00ff41; border: tall #1a1a3e; }
-    #api-add                 { width: 12; background: #003300;
+    #api-input               { width: 1fr; background: $panel;
+                               color: #00ff41; border: tall $primary-darken-3; }
+    #api-add                 { width: 12; background: $panel;
                                color: #00ff41; border: tall #00ff41;
                                margin-left: 1; }
     #api-add:hover           { background: #00ff41; color: #000000; }
     #api-status              { color: #00ff41; height: 2;
                                content-align: center middle; }
-    #api-save                { width: 26; background: #003300;
+    #api-save                { width: 26; background: $panel;
                                color: #00ff41; border: tall #00ff41; }
     #api-save:hover          { background: #00ff41; color: #000000; }
     #api-btns                { height: 5; align: center middle; }
@@ -346,64 +346,67 @@ ORION_APIKEY_CSS = """
     """
 
 ORION_CSS = """
-    OrionScreen             { background: #060610; }
+    OrionScreen             { background: $panel; }
 
-    #orion-header           { height: 3; background: #000018;
+    #orion-header           { height: 3; background: $panel;
                               border-bottom: double #00ffff; }
-    .orion-nav-btns             { width: 12; background: #050515;
-                              color: #333355; border: none; }
+    .orion-nav-btns             { width: 12; background: $panel;
+                              color: $text-muted; border: none; }
     .orion-nav-btns:hover       { color: #00ffff; }
     #orion-title            { width: 1fr; color: #00ffff;
                               content-align: center middle; }
 
     #orion-body             { height: 1fr; }
 
-    #orion-sidebar          { width: 22; border-right: solid #1a1a3e;
-                              background: #050510; }
+    #orion-sidebar          { width: 20; border-right: solid $primary-darken-3;
+                              background: $panel; }
     #orion-sys-title        { color: #00ffff; height: 2;
                               content-align: center middle;
-                              border-bottom: solid #1a1a3e; }
+                              border-bottom: solid $primary-darken-3; }
     .sys-row                { height: 3; border-bottom: solid #0a0a1e;
                               padding: 0 1; }
-    .sys-key                { color: #333355; width: 6;
+    .sys-key                { color: $text-muted; width: 4;
                               content-align: left middle; }
     .sys-val                { color: #00ff41; width: 1fr;
                               content-align: left middle; }
-    #orion-mem-bar          { color: #00ffff; height: 1; padding: 0 1; }
+    #orion-mem-bar          { color: #00ffff; height: 1; width: 100%; text-align: center; }
     #orion-tool-title       { color: #00ffff; height: 2;
                               content-align: center middle;
-                              border-bottom: solid #1a1a3e;
+                              border-bottom: solid $primary-darken-3;
                               margin-top: 1; }
     /* tool list scrolls both axes — 16 tools, some names are long */
     #orion-tool-scroll      { height: 1fr; overflow-y: auto; overflow-x: auto; }
-    .tool-indicator         { height: 2; color: #333355; padding: 0 1 0 0; width: auto; }
+    .tool-indicator         { height: 2; color: $text-muted; padding: 0 1 0 0; width: auto; }
     .tool-indicator.active  { color: #00ff41; text-style: bold; }
 
     #orion-panel            { width: 1fr; }
 
     /* Terminal window title bar — the "floating terminal" header */
-    #orion-term-titlebar    { height: 1; background: #0a0a28;
+    #orion-term-titlebar    { height: 1; background: $panel;
                               color: #00ffff; content-align: left middle;
                               padding: 0 2; text-style: bold;
                               border-bottom: solid #1a1a4a; }
 
-    #orion-log              { height: 1fr; background: #020208;
+    #orion-log              { height: 1fr; background: $panel;
                               overflow-x: auto; overflow-y: auto; }
 
-    #orion-thinking-bar     { height: 2; background: #050510;
-                              border-top: solid #1a1a3e;
+    #orion-thinking-bar     { height: 2; background: $panel;
+                              border-top: solid $primary-darken-3;
                               content-align: left middle; padding: 0 1; }
 
-    #orion-input-row        { height: 4; background: #000018;
-                              border-top: double #1a1a3e; padding: 0 1; }
+    #orion-input-row        { height: 4; background: $panel;
+                              border-top: double $primary-darken-3; padding: 0 1; }
     #orion-prompt-label     { width: 12; color: #00ffff;
                               content-align: left middle; }
-    #orion-input            { width: 1fr; background: #050510;
-                              color: #00ff41; border: tall #1a1a3e; }
-    #orion-send             { width: 10; background: #003300;
+    #orion-input            { width: 1fr; background: $panel;
+                              color: #00ff41; border: tall $primary-darken-3; }
+    #orion-send             { width: 10; background: $panel;
                               color: #00ff41; border: tall #00ff41;
                               margin-left: 1; }
     #orion-send:hover       { background: #00ff41; color: #000000; }
+
+    OrionScreen.layout-compact #orion-sidebar      { width: 17; }
+    OrionScreen.layout-compact #orion-prompt-label { width: 7; }
 
     OrionScreen.theme-dark              { background: #0a0a12; }
     OrionScreen.theme-dark #orion-header { background: #0d0d1a; }
@@ -452,7 +455,7 @@ ORION_CSS = """
     """
 
 ORION_LAUNCH_CSS = """
-    OrionLaunchScreen       { background: #060610; align: center middle; }
+    OrionLaunchScreen       { background: $panel; align: center middle; }
     #launch-msg             { color: #00ffff; text-align: center; }
     OrionLaunchScreen.theme-dark            { background: #111116; }
     OrionLaunchScreen.theme-dark #launch-msg { color: #c9b8f0; }

@@ -19,7 +19,7 @@ def _detect_browser():
 
 BROWSER_CSS = """
 BrowserScreen {
-	background: #0a0a0f;
+	background: $panel;
 	align: center middle;
 }
 
@@ -27,7 +27,7 @@ BrowserScreen {
 	width: 1fr;
 	height: 1fr;
 	border: double #00ffff;
-	background: #050510;
+	background: $panel;
 	padding: 2;
 }
 
@@ -39,7 +39,7 @@ BrowserScreen {
 }
 
 #br-desc {
-	color: #444466;
+	color: $text-muted;
 	text-align: center;
 	height: 2;
 	content-align: center middle;
@@ -47,16 +47,18 @@ BrowserScreen {
 
 /* Browser selector strip */
 #br-tab-strip {
-	height: 3;
-	border-bottom: solid #1a1a3e;
+	height: 4;
+	border-bottom: solid $primary-darken-3;
 	margin-bottom: 1;
 }
 
 .br-tab {
 	width: 1fr;
+	min-width: 0;
+
 	height: 3;
-	background: #050510;
-	color: #333355;
+	background: $panel;
+	color: $text-muted;
 	border: none;
 }
 
@@ -65,7 +67,7 @@ BrowserScreen {
 }
 
 .br-tab.active {
-	background: #001a00;
+	background: $panel;
 	color: #00ff41;
 	border-bottom: tall #00ff41;
 }
@@ -78,6 +80,24 @@ BrowserScreen {
 	color: #00ffff;
 }
 
+BrowserScreen.layout-compact #br-tab-strip {
+	height: 5;
+}
+BrowserScreen.layout-compact .br-tab {
+	width: auto;
+	min-width: 8;
+}
+BrowserScreen.layout-short #br-box {
+	padding: 1;
+}
+BrowserScreen.layout-short #br-title {
+	height: 2;
+}
+BrowserScreen.layout-short #br-status,
+BrowserScreen.layout-short #br-install-hint {
+	height: 1;
+}
+
 /* URL row */
 #br-url-row {
 	height: 4;
@@ -85,14 +105,14 @@ BrowserScreen {
 
 #br-url {
 	width: 1fr;
-	background: #050510;
+	background: $panel;
 	color: #00ff41;
-	border: tall #1a1a3e;
+	border: tall $primary-darken-3;
 }
 
 #br-go {
 	width: 10;
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 	margin-left: 1;
@@ -104,13 +124,13 @@ BrowserScreen {
 }
 
 #br-go:disabled {
-	background: #1a1a1a;
+	background: $panel;
 	color: #333333;
 	border: tall #222222;
 }
 
 #br-status {
-	color: #444466;
+	color: $text-muted;
 	height: 2;
 	content-align: center middle;
 }
@@ -123,9 +143,9 @@ BrowserScreen {
 
 #br-back {
 	width: 20;
-	background: #1a0000;
-	color: #444466;
-	border: tall #333355;
+	background: $panel;
+	color: $text-muted;
+	border: tall $primary-darken-3;
 	margin-top: 1;
 }
 
@@ -135,11 +155,11 @@ BrowserScreen {
 
 /* Themes */
 BrowserScreen.theme-dark {
-	background: #111116;
+	background: $panel;
 }
 
 BrowserScreen.theme-dark #br-box {
-	background: #18181f;
+	background: $panel;
 	border: double #7c5cbf;
 }
 
@@ -152,12 +172,12 @@ BrowserScreen.theme-dark #br-desc {
 }
 
 BrowserScreen.theme-dark #br-tab-strip {
-	background: #1a1a24;
-	border-bottom: solid #2a2a3a;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 BrowserScreen.theme-dark .br-tab {
-	background: #22223a;
+	background: $panel;
 	color: #555570;
 }
 
@@ -166,19 +186,19 @@ BrowserScreen.theme-dark .br-tab.available {
 }
 
 BrowserScreen.theme-dark .br-tab.active {
-	background: #1a2233;
+	background: $panel;
 	color: #c9b8f0;
 	border-bottom: tall #7c5cbf;
 }
 
 BrowserScreen.theme-dark #br-url {
-	background: #18181f;
+	background: $panel;
 	color: #7ec8e3;
-	border: tall #2a2a3a;
+	border: tall $primary-darken-3;
 }
 
 BrowserScreen.theme-dark #br-go {
-	background: #1a2233;
+	background: $panel;
 	color: #7ec8e3;
 	border: tall #5b8dd9;
 }
@@ -192,9 +212,9 @@ BrowserScreen.theme-dark #br-install-hint {
 }
 
 BrowserScreen.theme-dark #br-back {
-	background: #22223a;
+	background: $panel;
 	color: #555570;
-	border: tall #2a2a3a;
+	border: tall $primary-darken-3;
 }
 
 BrowserScreen.theme-light {

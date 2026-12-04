@@ -22,7 +22,7 @@ def get_recent_programs(n=4):
             continue
         cmd = line.split()[0]
         if cmd not in BASIC_COMMANDS and cmd not in seen_cmds and len(cmd) > 1:
-            seen.append(line[:18])
+            seen.append(line)  # full command; main.py shortens only the button label
             seen_cmds.add(cmd)
         if len(seen) >= n:
             break
@@ -138,3 +138,20 @@ def to_mmss(sec):
     sec = max(0, int(sec))
     return f"{sec // 60}:{sec % 60:02d}"
     
+
+
+def plain(text):
+    """Return `text` as an object widgets will NOT parse for markup.
+
+    Button/Static labels are markup by default, so text that comes from outside
+    (shell history lines, file names such as "song [live].mp3") can be misread as
+    style tags -- and in newer Textual versions an unknown tag raises MarkupError.
+    Newer Textual: Content(text) is literal. Older Textual: rich Text is literal.
+    """
+    text = str(text)
+    try:
+        from textual.content import Content  # Textual >= 2.0
+        return Content(text)
+    except ImportError:
+        from rich.text import Text
+        return Text(text)

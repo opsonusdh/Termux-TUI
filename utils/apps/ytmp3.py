@@ -203,9 +203,9 @@ class YTmp3Screen(Screen):
     def compose(self) -> ComposeResult:
         with Horizontal(id="yt-header"):
             yield Button("← Back",    id="yt-back")
-            yield Static("◈  YT-MP3  ◈", id="yt-header-title")
-            yield Button("♫ Playlists", id="yt-pl-btn")
-            yield Button("⚙ Settings",  id="yt-settings-btn")
+            yield Static("◈ YT-MP3 ◈", id="yt-header-title")
+            yield Button("♫ Lists", id="yt-pl-btn")
+            yield Button("⚙ Setup", id="yt-settings-btn")
 
         with Horizontal(id="yt-searchbar"):
             yield Input(placeholder=" Search YouTube...", id="yt-search")
@@ -422,7 +422,9 @@ class YTmp3Screen(Screen):
                 self.query_one("#yt-playpause", Button).label = "⏸"
             self.app.call_from_thread(update)
         else:
-            self._play_track(track)
+            # _play_track is itself a worker; a worker cannot be started from inside a worker
+            # thread, only from the UI thread.
+            self.app.call_from_thread(self._play_track, track)
 
     def _advance(self):
         if self._radio_fetched and self._radio_queue:

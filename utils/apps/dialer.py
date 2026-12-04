@@ -1,5 +1,5 @@
 from textual.app import ComposeResult
-from textual.screen import Screen
+from utils.responsive import ResponsiveScreen
 from textual.widgets import Button, Static, Input
 from textual.containers import Horizontal, Vertical, VerticalScroll, Grid
 from textual import work
@@ -7,10 +7,10 @@ from utils.apps.app_utils.dialer_utils import (
     DIALER_CSS, call_number, clean_number, fetch_call_log,
     fetch_contacts, match_contacts, type_icon
 )
-from utils.helpers import load_config
+from utils.helpers import load_config, plain
 
 
-class DialerScreen(Screen):
+class DialerScreen(ResponsiveScreen):
 
     CSS = DIALER_CSS
 
@@ -42,19 +42,20 @@ class DialerScreen(Screen):
                         yield Button("", id=f"suggest-{i}", classes="dial-suggest")
 
             with Vertical(id="dial-pad"):
-                with Grid(id="dial-grid"):
-                    yield Button("1", id="key-1", classes="dial-key")
-                    yield Button("2", id="key-2", classes="dial-key")
-                    yield Button("3", id="key-3", classes="dial-key")
-                    yield Button("4", id="key-4", classes="dial-key")
-                    yield Button("5", id="key-5", classes="dial-key")
-                    yield Button("6", id="key-6", classes="dial-key")
-                    yield Button("7", id="key-7", classes="dial-key")
-                    yield Button("8", id="key-8", classes="dial-key")
-                    yield Button("9", id="key-9", classes="dial-key")
-                    yield Button("*", id="key-star", classes="dial-key")
-                    yield Button("0", id="key-0", classes="dial-key")
-                    yield Button("#", id="key-hash", classes="dial-key")
+                with Horizontal(id="dial-grid-row"):
+                    with Grid(id="dial-grid"):
+                        yield Button("1", id="key-1", classes="dial-key")
+                        yield Button("2", id="key-2", classes="dial-key")
+                        yield Button("3", id="key-3", classes="dial-key")
+                        yield Button("4", id="key-4", classes="dial-key")
+                        yield Button("5", id="key-5", classes="dial-key")
+                        yield Button("6", id="key-6", classes="dial-key")
+                        yield Button("7", id="key-7", classes="dial-key")
+                        yield Button("8", id="key-8", classes="dial-key")
+                        yield Button("9", id="key-9", classes="dial-key")
+                        yield Button("*", id="key-star", classes="dial-key")
+                        yield Button("0", id="key-0", classes="dial-key")
+                        yield Button("#", id="key-hash", classes="dial-key")
                 with Horizontal(id="dial-call-row"):
                     yield Button(" CALL", id="dial-call")
                     yield Button("⌫",       id="dial-del")
@@ -108,7 +109,7 @@ class DialerScreen(Screen):
             btn = self.query_one(f"#suggest-{i}", Button)
             if i < len(matches):
                 c = matches[i]
-                btn.label = f"{c['name']}  {c['number']}"
+                btn.label = plain(f"{c.get('name', 'Unknown')}  {c.get('number', '')}")
                 btn.styles.display = "block"
             else:
                 btn.label = ""
@@ -137,8 +138,8 @@ class DialerScreen(Screen):
             scroll.mount(row)
             info = Vertical(classes="contact-info")
             row.mount(info)
-            info.mount(Static(name, classes="contact-name"))
-            info.mount(Static(number, classes="contact-num"))
+            info.mount(Static(plain(name), classes="contact-name"))
+            info.mount(Static(plain(number), classes="contact-num"))
             btn = Button("", id=f"ccall-{gen}-{i}", classes="contact-call-btn")
             row.mount(btn)
             row._call_number = number
@@ -198,13 +199,15 @@ class DialerScreen(Screen):
             scroll.mount(row)
             info = Vertical(classes="log-info")
             row.mount(info)
-            info.mount(Static(f"{icon}  {name}", classes="log-name"))
-            info.mount(Static(f"{number}  ·  {date}  ·  {dur}", classes="log-meta"))
+            info.mount(Static(plain(f"{icon}  {name}"), classes="log-name"))
+            info.mount(Static(plain(f"{number}  ·  {date}  ·  {dur}"), classes="log-meta"))
             btn = Button("", id=f"lcall-{gen}-{i}", classes="log-call-btn")
             row.mount(btn)
             row._call_number = number
 
-        scroll.mount(Button("⬇ Load More", id=f"logs-load-more-{self._log_gen}", classes="logs-load-more-btn"))
+        # A short page means the history is exhausted; the button used to stay forever and do nothing.
+        if len(logs) >= 20:
+            scroll.mount(Button("⬇ Load More", id=f"logs-load-more-{self._log_gen}", classes="logs-load-more-btn"))
 
     def on_button_pressed(self, event: Button.Pressed):
         bid = str(event.button.id)

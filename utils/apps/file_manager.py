@@ -9,7 +9,7 @@ import subprocess
 import time
 
 from utils.apps.app_utils.file_manager_utils import FILE_EXPLORER_CSS, ICONS
-from utils.helpers import load_config, fmt_size
+from utils.helpers import load_config, fmt_size, plain
 
 
 class FileBrowserScreen(Screen):
@@ -73,7 +73,7 @@ class FileBrowserScreen(Screen):
             i = 0
             for d in dirs:
                 scroll.mount(Button(
-                    f"    {d}/", id=f"fentry-{gen}-{i}",
+                    plain(f"    {d}/"), id=f"fentry-{gen}-{i}",
                     classes="file-dir-btn"
                 ))
                 i += 1
@@ -85,7 +85,7 @@ class FileBrowserScreen(Screen):
                 ext  = f.split(".")[-1].lower() if "." in f else ""
                 icon = ICONS.get(ext, "")
                 scroll.mount(Button(
-                    f"  {icon}  {f}  [{size}]", id=f"fentry-{gen}-{i}",
+                    plain(f"  {icon}  {f}  [{size}]"), id=f"fentry-{gen}-{i}",
                     classes="file-file-btn"
                 ))
                 i += 1
@@ -98,17 +98,18 @@ class FileBrowserScreen(Screen):
     @work(thread=True)
     def open_file(self, path):
         scroll = self.query_one("#file-scroll", VerticalScroll)
+        holder = {}
         def show():
             scroll.remove_children()
             rlog = RichLog(markup=True, id="file-view-log")
+            holder["rlog"] = rlog
             scroll.mount(rlog)
             scroll.mount(Button(
                 "⬆ Back to folder", id="file-back-btn",
                 classes="file-dir-btn"
             ))
-        self.app.call_from_thread(show)
-        time.sleep(0.1)
-        rlog = self.query_one("#file-view-log", RichLog)
+        self.app.call_from_thread(show)      # blocks until show() has run on the UI thread
+        rlog = holder["rlog"]                # (0.1 s sleep + query used to race on slow phones)
         def w(text, style=""):
             self.app.call_from_thread(
                 rlog.write, Text(text, style) if style else Text(text)

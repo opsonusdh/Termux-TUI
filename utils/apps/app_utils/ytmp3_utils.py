@@ -133,20 +133,20 @@ def yt_fetch_radio(video_id, limit=25):
 # CSS
 YTMP3_CSS="""
  YTmp3Screen {
-	background: #0a0a0f;
+	background: $panel;
 }
 
 /* header */
 #yt-header {
 	height: 3;
-	background: #000020;
-	border-bottom: solid #1a1a3e;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 #yt-back {
 	width: 12;
-	background: #0d0d1a;
-	color: #444466;
+	background: $panel;
+	color: $text-muted;
 	border: none;
 }
 
@@ -161,9 +161,9 @@ YTMP3_CSS="""
 }
 
 #yt-pl-btn {
-	width: 14;
-	background: #0d0d1a;
-	color: #444466;
+	width: 9;
+	background: $panel;
+	color: $text-muted;
 	border: none;
 }
 
@@ -172,9 +172,9 @@ YTMP3_CSS="""
 }
 
 #yt-settings-btn {
-	width: 14;
-	background: #0d0d1a;
-	color: #444466;
+	width: 9;
+	background: $panel;
+	color: $text-muted;
 	border: none;
 }
 
@@ -185,21 +185,21 @@ YTMP3_CSS="""
 /* search bar */
 #yt-searchbar {
 	height: 4;
-	background: #000020;
-	border-bottom: solid #1a1a3e;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 	padding: 0 1;
 }
 
 #yt-search {
 	width: 1fr;
-	background: #050510;
+	background: $panel;
 	color: #00ff41;
-	border: tall #1a1a3e;
+	border: tall $primary-darken-3;
 }
 
 #yt-search-btn {
 	width: 12;
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 	margin-left: 1;
@@ -213,12 +213,12 @@ YTMP3_CSS="""
 /* results */
 #yt-results {
 	height: 1fr;
-	background: #020208;
+	background: $panel;
 }
 
 .yt-result-row {
 	height: 5;
-	border-bottom: solid #1a1a3e;
+	border-bottom: solid $primary-darken-3;
 	padding: 0 1;
 }
 
@@ -233,14 +233,14 @@ YTMP3_CSS="""
 }
 
 .yt-result-meta {
-	color: #444466;
+	color: $text-muted;
 	height: 2;
 	content-align: left middle;
 }
 
 .yt-play-btn {
 	width: 8;
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 	margin: 1 1 1 0;
@@ -253,7 +253,7 @@ YTMP3_CSS="""
 
 .yt-dl-btn {
 	width: 8;
-	background: #001a33;
+	background: $panel;
 	color: #00aaff;
 	border: tall #00aaff;
 	margin: 1 1 1 0;
@@ -266,7 +266,7 @@ YTMP3_CSS="""
 
 .yt-addpl-btn {
 	width: 8;
-	background: #1a0033;
+	background: $panel;
 	color: #ff66cc;
 	border: tall #ff66cc;
 	margin: 1 0;
@@ -280,9 +280,9 @@ YTMP3_CSS="""
 .yt-load-more-btn {
 	width: 100%;
 	height: 3;
-	background: #0d0d1a;
-	color: #444466;
-	border: tall #1a1a3e;
+	background: $panel;
+	color: $text-muted;
+	border: tall $primary-darken-3;
 }
 
 .yt-load-more-btn:hover {
@@ -290,7 +290,7 @@ YTMP3_CSS="""
 }
 
 #yt-empty {
-	color: #444466;
+	color: $text-muted;
 	text-align: center;
 	content-align: center middle;
 	height: 5;
@@ -300,7 +300,7 @@ YTMP3_CSS="""
 #yt-nowplaying {
 	height: 11;
 	border-top: double #00ffff;
-	background: #020212;
+	background: $panel;
 	padding: 1 2;
 }
 
@@ -352,11 +352,11 @@ YTMP3_CSS="""
 }
 
 #yt-prev {
-	width: 9;
-	background: #071a24;
+	width: 7;
+	background: $panel;
 	color: #00aacc;
 	border: tall #00aacc;
-	margin: 0 1;
+	margin: 0;
 }
 
 #yt-prev:hover {
@@ -365,11 +365,11 @@ YTMP3_CSS="""
 }
 
 #yt-playpause {
-	width: 13;
-	background: #002a00;
+	width: 9;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
-	margin: 0 1;
+	margin: 0;
 	text-style: bold;
 }
 
@@ -379,11 +379,11 @@ YTMP3_CSS="""
 }
 
 #yt-next {
-	width: 9;
-	background: #071a24;
+	width: 7;
+	background: $panel;
 	color: #00aacc;
 	border: tall #00aacc;
-	margin: 0 1;
+	margin: 0;
 }
 
 #yt-next:hover {
@@ -392,11 +392,11 @@ YTMP3_CSS="""
 }
 
 #yt-dl-current {
-	width: 12;
-	background: #001a33;
+	width: 10;
+	background: $panel;
 	color: #00aaff;
 	border: tall #00aaff;
-	margin: 0 1;
+	margin: 0;
 }
 
 #yt-dl-current:hover {
@@ -405,7 +405,7 @@ YTMP3_CSS="""
 }
 
 #disclaimer-box {
-	color: #444466;
+	color: $text-muted;
 	text-align: center;
 	content-align: center middle;
 	height: auto;
@@ -422,7 +422,7 @@ YTMP3_CSS="""
 #disclaimer-ok-btn {
 	/* adding a green button with padding*/
 	width: 6;
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 	height: 3;
@@ -431,15 +431,15 @@ YTMP3_CSS="""
 
 /* theme: dark */
 YTmp3Screen.theme-dark {
-	background: #111116;
+	background: $panel;
 }
 
 YTmp3Screen.theme-dark #yt-header {
-	background: #1a1a24;
+	background: $panel;
 }
 
 YTmp3Screen.theme-dark #yt-back {
-	background: #22223a;
+	background: $panel;
 	color: #555570;
 }
 
@@ -452,23 +452,23 @@ YTmp3Screen.theme-dark #yt-header-title {
 }
 
 YTmp3Screen.theme-dark #yt-searchbar {
-	background: #1a1a24;
+	background: $panel;
 }
 
 YTmp3Screen.theme-dark #yt-search {
-	background: #18181f;
+	background: $panel;
 	color: #7ec8e3;
-	border: tall #2a2a3a;
+	border: tall $primary-darken-3;
 }
 
 YTmp3Screen.theme-dark #yt-search-btn {
-	background: #1a2233;
+	background: $panel;
 	color: #7ec8e3;
 	border: tall #5b8dd9;
 }
 
 YTmp3Screen.theme-dark #yt-results {
-	background: #0e0e14;
+	background: $panel;
 }
 
 YTmp3Screen.theme-dark .yt-result-title {
@@ -480,11 +480,11 @@ YTmp3Screen.theme-dark .yt-result-meta {
 }
 
 YTmp3Screen.theme-dark .yt-result-row {
-	border-bottom: solid #2a2a3a;
+	border-bottom: solid $primary-darken-3;
 }
 
 YTmp3Screen.theme-dark #yt-nowplaying {
-	background: #0e0e18;
+	background: $panel;
 	border-top: double #7c5cbf;
 }
 
@@ -509,7 +509,7 @@ YTmp3Screen.theme-dark #yt-np-dur {
 }
 
 YTmp3Screen.theme-dark #yt-prev {
-	background: #1a1a2e;
+	background: $panel;
 	color: #c9b8f0;
 	border: tall #7c5cbf;
 }
@@ -520,7 +520,7 @@ YTmp3Screen.theme-dark #yt-prev:hover {
 }
 
 YTmp3Screen.theme-dark #yt-playpause {
-	background: #1a2233;
+	background: $panel;
 	color: #7ec8e3;
 	border: tall #5b8dd9;
 }
@@ -531,7 +531,7 @@ YTmp3Screen.theme-dark #yt-playpause:hover {
 }
 
 YTmp3Screen.theme-dark #yt-next {
-	background: #1a1a2e;
+	background: $panel;
 	color: #c9b8f0;
 	border: tall #7c5cbf;
 }
@@ -542,7 +542,7 @@ YTmp3Screen.theme-dark #yt-next:hover {
 }
 
 YTmp3Screen.theme-dark #yt-settings-btn {
-	background: #22223a;
+	background: $panel;
 	color: #555570;
 }
 
@@ -691,13 +691,13 @@ YTmp3Screen.theme-light #yt-dl-current:hover {
 
 YTMP3_PLAYLIST_CSS="""
  PlaylistScreen {
-	background: #0a0a0f;
+	background: $panel;
 }
 
 #pl-header {
 	height: 3;
-	background: #000020;
-	border-bottom: solid #1a1a3e;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 #pl-title {
@@ -708,8 +708,8 @@ YTMP3_PLAYLIST_CSS="""
 
 #pl-close {
 	width: 12;
-	background: #0d0d1a;
-	color: #444466;
+	background: $panel;
+	color: $text-muted;
 	border: none;
 }
 
@@ -724,14 +724,14 @@ YTMP3_PLAYLIST_CSS="""
 
 #pl-name-input {
 	width: 1fr;
-	background: #050510;
+	background: $panel;
 	color: #00ff41;
-	border: tall #1a1a3e;
+	border: tall $primary-darken-3;
 }
 
 #pl-create {
 	width: 16;
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 }
@@ -743,12 +743,12 @@ YTMP3_PLAYLIST_CSS="""
 
 #pl-scroll {
 	height: 1fr;
-	background: #020208;
+	background: $panel;
 }
 
 .pl-row {
 	height: 5;
-	border-bottom: solid #1a1a3e;
+	border-bottom: solid $primary-darken-3;
 	padding: 0 1;
 }
 
@@ -761,14 +761,14 @@ YTMP3_PLAYLIST_CSS="""
 
 .pl-count {
 	width: 1fr;
-	color: #444466;
+	color: $text-muted;
 	height: 2;
 	content-align: left middle;
 }
 
 .pl-open-btn {
 	width: 12;
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 	margin: 1 1 1 0;
@@ -781,7 +781,7 @@ YTMP3_PLAYLIST_CSS="""
 
 .pl-del-btn {
 	width: 10;
-	background: #1a0000;
+	background: $panel;
 	color: red;
 	border: tall red;
 	margin: 1 0;
@@ -796,12 +796,12 @@ YTMP3_PLAYLIST_CSS="""
 
 /* DARK theme */
 PlaylistScreen.theme-dark {
-background: #111116;
+background: $panel;
 }
 
 PlaylistScreen.theme-dark #pl-header {
-background: #1a1a24;
-border-bottom: solid #2a2a3a;
+background: $panel;
+border-bottom: solid $primary-darken-3;
 }
 
 PlaylistScreen.theme-dark #pl-title {
@@ -809,7 +809,7 @@ color: #c9b8f0;
 }
 
 PlaylistScreen.theme-dark #pl-close {
-background: #22223a;
+background: $panel;
 color: #555570;
 }
 
@@ -818,13 +818,13 @@ color: #c9b8f0;
 }
 
 PlaylistScreen.theme-dark #pl-name-input {
-background: #18181f;
+background: $panel;
 color: #7ec8e3;
-border: tall #2a2a3a;
+border: tall $primary-darken-3;
 }
 
 PlaylistScreen.theme-dark #pl-create {
-background: #1a2233;
+background: $panel;
 color: #7ec8e3;
 border: tall #5b8dd9;
 }
@@ -835,11 +835,11 @@ color: #000000;
 }
 
 PlaylistScreen.theme-dark #pl-scroll {
-background: #0e0e14;
+background: $panel;
 }
 
 PlaylistScreen.theme-dark .pl-row {
-border-bottom: solid #2a2a3a;
+border-bottom: solid $primary-darken-3;
 }
 
 PlaylistScreen.theme-dark .pl-name {
@@ -851,7 +851,7 @@ color: #555570;
 }
 
 PlaylistScreen.theme-dark .pl-open-btn {
-background: #1a2233;
+background: $panel;
 color: #7ec8e3;
 border: tall #5b8dd9;
 }
@@ -862,7 +862,7 @@ color: #000000;
 }
 
 PlaylistScreen.theme-dark .pl-del-btn {
-background: #1a0000;
+background: $panel;
 color: red;
 border: tall red;
 }
@@ -955,13 +955,13 @@ color: #ffffff;
 
 YTMP3_SETTINGS_CSS="""
  YTSettingsScreen {
-	background: #0a0a0f;
+	background: $panel;
 }
 
 #yts-header {
 	height: 3;
-	background: #000020;
-	border-bottom: solid #1a1a3e;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 #yts-title {
@@ -972,8 +972,8 @@ YTMP3_SETTINGS_CSS="""
 
 #yts-close {
 	width: 12;
-	background: #0d0d1a;
-	color: #444466;
+	background: $panel;
+	color: $text-muted;
 	border: none;
 }
 
@@ -983,7 +983,7 @@ YTMP3_SETTINGS_CSS="""
 
 #yts-scroll {
 	height: 1fr;
-	background: #0a0a0f;
+	background: $panel;
 	padding: 1 2;
 }
 
@@ -996,16 +996,16 @@ YTMP3_SETTINGS_CSS="""
 }
 
 .yts-desc {
-	color: #444466;
+	color: $text-muted;
 	height: 2;
 	content-align: left middle;
 	margin: 0 0 0 1;
 }
 
 .yts-input {
-	background: #050510;
+	background: $panel;
 	color: #00ff41;
-	border: tall #1a1a3e;
+	border: tall $primary-darken-3;
 	margin: 0 0 1 0;
 }
 
@@ -1021,7 +1021,7 @@ YTMP3_SETTINGS_CSS="""
 
 #yts-save {
 	width: 16;
-	background: #003300;
+	background: $panel;
 	color: #00ff41;
 	border: tall #00ff41;
 	margin: 0 2;
@@ -1034,7 +1034,7 @@ YTMP3_SETTINGS_CSS="""
 
 #yts-reset {
 	width: 20;
-	background: #1a1000;
+	background: $panel;
 	color: #ffaa00;
 	border: tall #ffaa00;
 	margin: 0 2;
@@ -1047,12 +1047,12 @@ YTMP3_SETTINGS_CSS="""
 
 /* dark theme */
 YTSettingsScreen.theme-dark {
-	background: #111116;
+	background: $panel;
 }
 
 YTSettingsScreen.theme-dark #yts-header {
-	background: #1a1a24;
-	border-bottom: solid #2a2a3a;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 YTSettingsScreen.theme-dark #yts-title {
@@ -1060,7 +1060,7 @@ YTSettingsScreen.theme-dark #yts-title {
 }
 
 YTSettingsScreen.theme-dark #yts-close {
-	background: #22223a;
+	background: $panel;
 	color: #555570;
 }
 
@@ -1069,7 +1069,7 @@ YTSettingsScreen.theme-dark #yts-close:hover {
 }
 
 YTSettingsScreen.theme-dark #yts-scroll {
-	background: #111116;
+	background: $panel;
 }
 
 YTSettingsScreen.theme-dark .yts-section {
@@ -1081,9 +1081,9 @@ YTSettingsScreen.theme-dark .yts-desc {
 }
 
 YTSettingsScreen.theme-dark .yts-input {
-	background: #18181f;
+	background: $panel;
 	color: #7ec8e3;
-	border: tall #2a2a3a;
+	border: tall $primary-darken-3;
 }
 
 YTSettingsScreen.theme-dark .yts-input:focus {
@@ -1091,7 +1091,7 @@ YTSettingsScreen.theme-dark .yts-input:focus {
 }
 
 YTSettingsScreen.theme-dark #yts-save {
-	background: #1a2233;
+	background: $panel;
 	color: #7ec8e3;
 	border: tall #5b8dd9;
 }

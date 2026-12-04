@@ -105,13 +105,13 @@ ICONS = {
 # CSS
 FILE_EXPLORER_CSS="""
  FileBrowserScreen {
-	background: #0a0a0f;
+	background: $panel;
 }
 
 #file-header {
 	height: auto;
-	background: #000020;
-	border-bottom: solid #1a1a3e;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 #file-title {
@@ -137,8 +137,8 @@ FILE_EXPLORER_CSS="""
 
 #file-back-main {
 	width: 12;
-	background: #0d0d1a;
-	color: #444466;
+	background: $panel;
+	color: $text-muted;
 	border: none;
 }
 
@@ -148,26 +148,28 @@ FILE_EXPLORER_CSS="""
 
 #file-up-btn {
 	width: 10;
-	background: #0d0d1a;
+	background: $panel;
 	color: #00ffff;
 	border: tall #00ffff;
 }
 
 #file-path-display {
 	width: 1fr;
-	color: #444466;
+	color: $text-muted;
 	padding: 1;
 }
 
 #file-scroll {
-	border: double #1a1a3e;
-	background: #020208;
+	border: double $primary-darken-3;
+	background: $panel;
 	height: 1fr;
 }
 
 .file-dir-btn {
 	width: 100%;
-	background: #020208;
+	content-align: left middle;
+	text-align: left;
+	background: $panel;
 	color: #00ffff;
 	border: none;
 	height: 1;
@@ -177,7 +179,9 @@ FILE_EXPLORER_CSS="""
 
 .file-file-btn {
 	width: 100%;
-	background: #020208;
+	content-align: left middle;
+	text-align: left;
+	background: $panel;
 	color: #00ff41;
 	border: none;
 	height: 1;
@@ -186,38 +190,38 @@ FILE_EXPLORER_CSS="""
 }
 
 .file-dir-btn:hover {
-	background: #0a0a2f;
+	background: $panel;
 }
 
 .file-file-btn:hover {
-	background: #0a1a0a;
+	background: $panel;
 }
 
 .file-footer {
-	color: #444466;
+	color: $text-muted;
 	width: 100%;
 	height: 1;
 }
 
 #file-input {
-	background: #050510;
+	background: $panel;
 	color: #00ff41;
-	border: tall #333355;
+	border: tall $primary-darken-3;
 }
 
 
 /* DARK */
 FileBrowserScreen.theme-dark {
-	background: #111116;
+	background: $panel;
 }
 
 FileBrowserScreen.theme-dark #file-header {
-	background: #1a1a24;
-	border-bottom: solid #2a2a3a;
+	background: $panel;
+	border-bottom: solid $primary-darken-3;
 }
 
 FileBrowserScreen.theme-dark #file-back-main {
-	background: #22223a;
+	background: $panel;
 	color: #555570;
 }
 
@@ -226,7 +230,7 @@ FileBrowserScreen.theme-dark #file-back-main:hover {
 }
 
 FileBrowserScreen.theme-dark #file-up-btn {
-	background: #22223a;
+	background: $panel;
 	color: #c9b8f0;
 	border: tall #7c5cbf;
 }
@@ -236,26 +240,26 @@ FileBrowserScreen.theme-dark #file-path-display {
 }
 
 FileBrowserScreen.theme-dark #file-scroll {
-	border: double #2a2a3a;
-	background: #0e0e14;
+	border: double $primary-darken-3;
+	background: $panel;
 }
 
 FileBrowserScreen.theme-dark .file-dir-btn {
-	background: #0e0e14;
+	background: $panel;
 	color: #c9b8f0;
 }
 
 FileBrowserScreen.theme-dark .file-file-btn {
-	background: #0e0e14;
+	background: $panel;
 	color: #7ec8e3;
 }
 
 FileBrowserScreen.theme-dark .file-dir-btn:hover {
-	background: #22223a;
+	background: $panel;
 }
 
 FileBrowserScreen.theme-dark .file-file-btn:hover {
-	background: #1a2233;
+	background: $panel;
 }
 
 FileBrowserScreen.theme-dark .file-footer {
@@ -263,9 +267,9 @@ FileBrowserScreen.theme-dark .file-footer {
 }
 
 FileBrowserScreen.theme-dark #file-input {
-	background: #18181f;
+	background: $panel;
 	color: #7ec8e3;
-	border: tall #2a2a3a;
+	border: tall $primary-darken-3;
 }
 
 
